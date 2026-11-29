@@ -15,6 +15,7 @@ import { HttpError, InputError, ToolError, readableServerError } from "../utils/
 import { parseBigIntJSON, stringifyBigIntJSON } from "../utils/json-bigint.js";
 import { validateQueryObjectInstanceArgs } from "../utils/query-object-instance-args.js";
 import { authFetch } from "./auth-fetch.js";
+import { explainProfessionalToolError } from "./edition.js";
 import { buildHeaders } from "./headers.js";
 import { request } from "./http.js";
 import {
@@ -490,7 +491,13 @@ async function callToolRawResult(
     },
     timeoutMs,
   );
-  return unwrapToolResult(parseBody(text), !LIFECYCLE_TOOLS.has(name));
+  try {
+    return unwrapToolResult(parseBody(text), !LIFECYCLE_TOOLS.has(name));
+  } catch (err) {
+    // A Community platform does not register the Professional tools: say so
+    // instead of leaving a bare "tool not found".
+    throw await explainProfessionalToolError(operationCtx, name, err);
+  }
 }
 
 export async function callToolRaw(

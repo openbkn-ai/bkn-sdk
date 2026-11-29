@@ -50,8 +50,9 @@ from dataclasses import dataclass
 from typing import Any
 
 from .config import Context
-from .errors import BknError, ToolError
-from .http import request
+from .edition import TOOL_MISSING, professional_tool_feature
+from .errors import BknError, ProfessionalToolRequired, ToolError
+from .http import platform_edition, request
 
 __all__ = ["MCP_PATH", "ToolResult", "call_tool", "tool_catalog"]
 
@@ -112,10 +113,27 @@ def call_tool(ctx: Context, kn_id: str, name: str, arguments: dict[str, Any]) ->
             return _attempt(ctx, kn_id, name, arguments)
         except ToolError as error:
             if not error.retryable or attempt == RETRY_ATTEMPTS:
-                raise
+                explained = _explain_missing_tool(ctx, name, error)
+                if explained is error:
+                    raise
+                raise explained from error
             named = min((error.retry_after_ms or 0) / 1000, RETRY_MAX_WAIT_SECONDS)
             time.sleep(named or RETRY_BACKOFF_SECONDS[attempt])
     raise AssertionError("unreachable")  # pragma: no cover
+
+
+def _explain_missing_tool(ctx: Context, name: str, error: ToolError) -> ToolError:
+    """An unknown Professional tool on a Community platform says so.
+
+    Any other failure, a Professional platform or an unreadable edition keeps the
+    original error.
+    """
+    feature = professional_tool_feature(name)
+    if feature is None or not TOOL_MISSING.search(error.message):
+        return error
+    if platform_edition(ctx) != "community":
+        return error
+    return ProfessionalToolRequired(feature, name, error)
 
 
 def _attempt(ctx: Context, kn_id: str, name: str, arguments: dict[str, Any]) -> ToolResult:

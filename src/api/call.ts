@@ -9,6 +9,7 @@
 import { readFileSync } from "node:fs";
 import type { RequestContext } from "../types.js";
 import { authFetch } from "./auth-fetch.js";
+import { professionalCallHint } from "./edition.js";
 import { buildHeaders } from "./headers.js";
 import { tlsFetch } from "./tls.js";
 import { ensureCompatible } from "./version-check.js";
@@ -29,6 +30,8 @@ export interface RawCallResult {
   status: number;
   statusText: string;
   body: string;
+  /** Set on a 404 for a Professional route of a Community platform. */
+  hint?: string;
 }
 
 /** Parse a single `Name: value` header string. Returns null if malformed. */
@@ -99,7 +102,14 @@ export async function rawCall(
         signal: controller.signal,
       }),
     );
-    return { status: res.status, statusText: res.statusText, body: await res.text() };
+    const text = await res.text();
+    const hint = await professionalCallHint(ctx, new URL(url).pathname, res.status);
+    return {
+      status: res.status,
+      statusText: res.statusText,
+      body: text,
+      ...(hint ? { hint } : {}),
+    };
   } finally {
     clearTimeout(timer);
   }

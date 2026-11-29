@@ -448,7 +448,7 @@ from bkn_osdk.lifecycle import ensure_interaction
 
 with ensure_interaction(ctx, kn_id) as turn:
     arguments = {"kn_id": kn_id, "bkn_context": turn.bkn_context}
-    bkn_osdk.call_tool(ctx, kn_id, "list_skills", arguments)
+    bkn_osdk.call_tool(ctx, kn_id, "get_kn_detail", arguments)
 ```
 
 ### Who is calling
@@ -501,6 +501,24 @@ REST twin, and for arguments a route accepts but does not publish.
 
 `search` and `search_instances` are the same thing wrapped by hand.
 [`examples/platform/`](examples/platform) runs the whole surface.
+
+### Professional features on a Community platform
+
+From 0.2.2 Execution Factory, action types, object metrics, Skills and capability
+mounts are part of the Professional edition. A Community platform answers their
+routes with a bare 404 and does not register their Context Loader tools. When a
+call to one of them fails that way and the platform states it is Community, the
+runtime raises `ProfessionalEditionRequired` (a REST `HttpError`, status 404) or
+`ProfessionalToolRequired` (an MCP `ToolError`) instead. Both carry `.feature`.
+A Professional platform, or one whose edition cannot be read, keeps the original
+error.
+
+```python
+try:
+    bkn_osdk.call_tool(ctx, kn_id, "list_skills", {"kn_id": kn_id})
+except bkn_osdk.ProfessionalToolRequired as error:
+    print(error.feature)  # "Skills"
+```
 
 ## Examples
 

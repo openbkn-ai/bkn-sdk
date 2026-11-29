@@ -297,7 +297,7 @@ from bkn_osdk.lifecycle import ensure_interaction
 
 with ensure_interaction(ctx, kn_id) as turn:
     arguments = {"kn_id": kn_id, "bkn_context": turn.bkn_context}
-    bkn_osdk.call_tool(ctx, kn_id, "list_skills", arguments)
+    bkn_osdk.call_tool(ctx, kn_id, "get_kn_detail", arguments)
 ```
 
 ### 当前调用者是谁
@@ -338,6 +338,17 @@ kn.query_object_instance(KN_ID, "order", limit=10, response_format="json")
 `is_sorted` 和可选的 `warnings` 只描述当前批次的起点对象。探索子图时从响应顶层读取，按关系路径查询时从各自的 `entries[i]` 读取。API Resource 或来源未报告排序状态时，`is_sorted` 为 `false`。对 API Resource 请求非空 `sort` 时，`warnings` 会说明排序已被忽略。
 
 `search` 和 `search_instances` 就是同一件事手写的版本。[`examples/platform/`](examples/platform) 把整个面跑了一遍。
+
+### Community 平台上的专业版功能
+
+从 0.2.2 起，执行工厂、行动类、对象指标、Skill 与能力挂载属于专业版。Community 平台对这些路由直接返回 404，Context Loader 也不注册对应的工具。调用以这种方式失败、且平台自报为 Community 时，运行时改抛 `ProfessionalEditionRequired`（REST 的 `HttpError`，状态 404）或 `ProfessionalToolRequired`（MCP 的 `ToolError`），两者都带 `.feature`。专业版平台，或读不到版本的平台，仍抛原来的错误。
+
+```python
+try:
+    bkn_osdk.call_tool(ctx, kn_id, "list_skills", {"kn_id": kn_id})
+except bkn_osdk.ProfessionalToolRequired as error:
+    print(error.feature)  # "Skills"
+```
 
 ## 示例
 

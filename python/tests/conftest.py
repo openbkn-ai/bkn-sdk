@@ -39,6 +39,7 @@ def isolated_config(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Iterator
     # The version floor reads health once per base URL; tests of other wire behavior
     # would each see that extra request. test_platform_floor.py exercises it directly.
     monkeypatch.setattr(http_module, "_ensure_platform_floor", lambda _ctx: None)
+    http_module._editions.clear()
     bkn_osdk.configure()
     yield store
     bkn_osdk.configure()

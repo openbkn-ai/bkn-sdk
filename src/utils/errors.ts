@@ -125,6 +125,9 @@ export function formatError(err: unknown): string {
     return `${err.message} Body: ${truncate(err.body.replace(/\s+/g, " ").trim(), 200)}`;
   }
   if (err instanceof HttpError) {
+    if (err.name === "EditionRequiredError") {
+      return `${err.message} The route is not part of the Community edition (HTTP 404); upgrade to use this command.`;
+    }
     const serverMsg = serverError(err.body);
     if (err.status === 401) {
       const next = err.hint ?? "Run `openbkn auth login` and retry.";
@@ -145,6 +148,9 @@ export function formatError(err: unknown): string {
     // server error body tells the user what failed but never what to do next.
     const next = err.hint ? ` ${err.hint}` : "";
     return `Request failed (HTTP ${err.status} ${err.statusText})${detail}${next}`;
+  }
+  if (err instanceof ToolError && err.name === "EditionRequiredToolError") {
+    return `${err.message} Upgrade to use this tool.`;
   }
   if (err instanceof ToolError && err.code) {
     const lifecycleMessage = lifecycleErrorMessage(err.code);
