@@ -812,7 +812,10 @@ Read a snapshot first and carry its revision into apply/delete. Omit
       } catch {
         process.stdout.write(res.body.endsWith("\n") ? res.body : `${res.body}\n`);
       }
-      if (res.status >= 400) process.exitCode = 1;
+      if (res.status >= 400) {
+        if (res.hint) console.error(res.hint);
+        process.exitCode = 1;
+      }
     });
 
   groupChildren(admin, {

@@ -21,6 +21,8 @@ __all__ = [
     "InputError",
     "ObjectNotFound",
     "PlatformVersionError",
+    "ProfessionalEditionRequired",
+    "ProfessionalToolRequired",
     "SchemaDriftError",
     "ToolError",
     "lifecycle_hint",
@@ -111,6 +113,41 @@ class ToolError(BknError):
         self.retry_after_ms = retry_after_ms
         #: The operation receipt the refusal came with, where there was one.
         self.receipt = receipt
+
+
+class ProfessionalEditionRequired(HttpError):
+    """A Professional route answered 404 on a Community platform.
+
+    Still an `HttpError` (status 404), so existing handlers keep working;
+    `feature` names what the platform lacks. Raised only when the platform
+    states that it is Community, never on a Professional platform's 404.
+    """
+
+    def __init__(self, feature: str, original: HttpError) -> None:
+        super().__init__(original.status, original.reason, original.body, original.hint)
+        self.feature = feature
+        self.required = "professional"
+        self.args = (f"{feature} require the Professional edition; this platform is Community.",)
+
+
+class ProfessionalToolRequired(ToolError):
+    """A Professional MCP tool is not registered on a Community platform.
+
+    Still a `ToolError`; `feature` names what the platform lacks.
+    """
+
+    def __init__(self, feature: str, tool: str, original: ToolError) -> None:
+        super().__init__(
+            original.code,
+            f"{feature} require the Professional edition; this platform is Community "
+            f"(tool {tool} is not available).",
+            required_action=original.required_action,
+            retryable=original.retryable,
+            retry_after_ms=original.retry_after_ms,
+            receipt=original.receipt,
+        )
+        self.feature = feature
+        self.required = "professional"
 
 
 class SchemaDriftError(BknError):

@@ -63,7 +63,7 @@ export function callCommand(): Command {
         // stderr, so a hint never contaminates the response the caller is
         // piping. `call` is a raw passthrough: it hands back the server's own
         // body, which names the problem but not the fix.
-        const hint = lifecycleHint(res.body);
+        const hint = res.hint ?? lifecycleHint(res.body);
         if (hint) console.error(hint);
         process.exitCode = 1;
       }

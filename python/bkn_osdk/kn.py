@@ -500,7 +500,7 @@ def get_object_types(
     `parameters`。与 `get_kn_detail` 相同，不带对象类与属性的 BKN 3.0 声明（`aliases` /
     `semantic` / `required` / `constraints`），用 `search_schema` 取。 同时返回
     `related_metrics`——挂在该对象类下的已发布实例集合指标。这是 Agent
-    选指标的权威清单，选定后统一走 `query_metric`。`logic_properties` 只包含工具型
+    选指标的权威清单，选定后统一走 `query_metric`。`logic_properties` 只包含 Cypher
     逻辑属性，通过 [logic-property.yaml](logic-property.yaml) 的 `logic-property-resolver`
     按对象实例求值；二者不建立绑定关系。 `ids` 里既可以传对象类 ID，也可以传对象类名（ID
     优先，名称仅作兜底）； 匹配不到的 ID 原样回填在 `missing` 里，不报错。属性的
@@ -815,7 +815,7 @@ def logic_property_resolver(
         instance_identities: 对象实例标识数组，**必须从上游取，不可自拼**：先调
             `query_object_instance` 或 `query_instance_subgraph`，从每个对象的
             `_instance_identity` 取值，按原顺序组成数组。
-        properties: 要求值的工具型逻辑属性名列表（`tool`）。对象指标请使用 `query_metric`。
+        properties: 要求值的 Cypher 逻辑属性名列表（`cypher`）。对象指标请使用 `query_metric`。
         additional_context: 补充上下文，如 timezone、instant、step 或对象属性，帮助模型生成更准的
             `dynamic_params`。
         llm_model: 覆盖用于生成动态参数的大模型；留空走系统默认大模型。
@@ -913,7 +913,7 @@ def query_metric(
     按已建模指标自身的口径计算取数，是 OT-first 指标路径的第 3 步： `search_schema` /
     `get_kn_detail` 锁定对象类 → `get_object_types` 从 `related_metrics` 里选定 `metric_id` 和
     `version` → 本接口计算。 对象指标只支持实例集合，统一走本接口；`logic-property-resolver`
-    只负责独立的 工具型逻辑属性。指标参数由调用方显式给出，不经大模型。 `version`
+    只负责独立的 Cypher 逻辑属性。指标参数由调用方显式给出，不经大模型。 `version`
     必填，必须使用已发布、不可变的版本；`query` 只包含定义允许的
     运行时选择（过滤条件、分析维度、毫秒时间范围）。固定口径和统计
     粒度由指标定义决定，不能通过本请求覆盖。`branch` 指定指标所在的知识网络 分支，省略时只读取

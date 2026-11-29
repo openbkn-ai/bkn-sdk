@@ -149,6 +149,9 @@ export function formatError(err: unknown): string {
     const next = err.hint ? ` ${err.hint}` : "";
     return `Request failed (HTTP ${err.status} ${err.statusText})${detail}${next}`;
   }
+  if (err instanceof ToolError && err.name === "EditionRequiredToolError") {
+    return `${err.message} Upgrade to use this tool.`;
+  }
   if (err instanceof ToolError && err.code) {
     const lifecycleMessage = lifecycleErrorMessage(err.code);
     if (lifecycleMessage) return `Context-loader error: ${err.code}: ${lifecycleMessage}`;

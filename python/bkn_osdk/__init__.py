@@ -45,6 +45,8 @@ from .errors import (
     InputError,
     ObjectNotFound,
     PlatformVersionError,
+    ProfessionalEditionRequired,
+    ProfessionalToolRequired,
     SchemaDriftError,
     ToolError,
 )
@@ -95,6 +97,8 @@ __all__ = [
     "ObjectTypeDef",
     "Page",
     "PlatformVersionError",
+    "ProfessionalEditionRequired",
+    "ProfessionalToolRequired",
     "Property",
     "PropertyDef",
     "PropertyRef",

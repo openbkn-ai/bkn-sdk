@@ -339,6 +339,17 @@ kn.query_object_instance(KN_ID, "order", limit=10, response_format="json")
 
 `search` 和 `search_instances` 就是同一件事手写的版本。[`examples/platform/`](examples/platform) 把整个面跑了一遍。
 
+### Community 平台上的专业版功能
+
+从 0.2.2 起，执行工厂、行动类、对象指标、Skill 与能力挂载属于专业版。Community 平台对这些路由直接返回 404，Context Loader 也不注册对应的工具。调用以这种方式失败、且平台自报为 Community 时，运行时改抛 `ProfessionalEditionRequired`（REST 的 `HttpError`，状态 404）或 `ProfessionalToolRequired`（MCP 的 `ToolError`），两者都带 `.feature`。专业版平台，或读不到版本的平台，仍抛原来的错误。
+
+```python
+try:
+    bkn_osdk.call_tool(ctx, kn_id, "list_skills", {"kn_id": kn_id})
+except bkn_osdk.ProfessionalToolRequired as error:
+    print(error.feature)  # "Skills"
+```
+
 ## 示例
 
 六个能跑的脚本，见 [`examples/`](examples)：[`credentials.py`](examples/credentials.py)（连哪个平台、以谁的身份、这是在哪一级决定的）、`ontology/` 三个（探索、查询、证据链）、`platform/` 两个（工具面、沙箱）。

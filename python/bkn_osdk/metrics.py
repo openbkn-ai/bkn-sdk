@@ -14,8 +14,8 @@ from typing import Any, ClassVar
 from urllib.parse import quote
 
 from .config import Context, resolve_context
-from .errors import BknError, InputError
-from .http import QueryValue
+from .errors import BknError, InputError, ProfessionalToolRequired, ToolError
+from .http import QueryValue, platform_edition
 from .query import QUERY_BASE, branch_param
 
 __all__ = ["Metric", "TimeWindow"]
@@ -142,6 +142,12 @@ class Metric:
                 for tool in tools
             )
             if not branch_supported:
+                if not _advertises(tools, "query_metric") and platform_edition(ctx) == "community":
+                    raise ProfessionalToolRequired(
+                        "Object metrics",
+                        "query_metric",
+                        ToolError("tool_not_found", "tool 'query_metric' not found"),
+                    )
                 raise BknError(
                     "This Context Loader deployment does not advertise query_metric.branch; "
                     "a managed query on a non-main branch cannot be read safely."
@@ -211,6 +217,12 @@ class Metric:
             if value not in result:
                 result.append(value)
         return result
+
+
+def _advertises(tools: Any, name: str) -> bool:
+    return isinstance(tools, list) and any(
+        isinstance(tool, dict) and tool.get("name") == name for tool in tools
+    )
 
 
 def _checked_time(time: TimeWindow) -> TimeWindow:

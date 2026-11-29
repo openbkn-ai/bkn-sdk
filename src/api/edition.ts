@@ -11,7 +11,7 @@
  */
 import type { RequestContext } from "../types.js";
 import { isDryRun } from "../utils/dry-run.js";
-import { HttpError } from "../utils/errors.js";
+import { HttpError, ToolError } from "../utils/errors.js";
 import { buildHeaders } from "./headers.js";
 import { tlsFetch } from "./tls.js";
 
@@ -27,6 +27,22 @@ const PROFESSIONAL_ROUTES: Array<[RegExp, string]> = [
   [/^\/api\/agent-operator-integration\/v1\/tool-box(\/|$)/, "Toolboxes and tools"],
   [/^\/api\/agent-operator-integration\/v1\/impex(\/|$)/, "Toolbox import/export"],
   [/^\/api\/agent-operator-integration\//, "Execution Factory"],
+  [
+    /^\/api\/agent-retrieval\/v1\/kn\/(?:get_action_info|execute_action|get_action_execution|list_action_executions)(\/|$)/,
+    "Action types",
+  ],
+  [
+    /^\/api\/agent-retrieval\/v1\/kn\/(?:query_metric|drill_through_metric)(\/|$)/,
+    "Object metrics",
+  ],
+  [
+    /^\/api\/agent-retrieval\/v1\/kn\/(?:list_skills|get_skill_content|read_skill_file|execute_skill)(\/|$)/,
+    "Skills",
+  ],
+  [
+    /^\/api\/agent-retrieval\/v1\/kn\/(?:search_capabilities|execute_tool|run_code|run_shell)(\/|$)/,
+    "Capability mounts",
+  ],
   [/^\/api\/(?:bkn-backend|ontology-query)\/v1\/object-metrics(\/|$)/, "Object metrics"],
   [
     /^\/api\/(?:bkn-backend|ontology-query)\/v1\/knowledge-networks\/[^/]+\/object-metrics(\/|$)/,
@@ -141,4 +157,80 @@ export async function httpErrorFor(
   body: string,
 ): Promise<HttpError> {
   return explainProfessional404(ctx, url, new HttpError(res.status, res.statusText, body));
+}
+
+/** Context Loader MCP tools a Community platform does not register, with their feature. */
+const PROFESSIONAL_TOOLS: Record<string, string> = {
+  get_action_info: "Action types",
+  execute_action: "Action types",
+  get_action_execution: "Action types",
+  list_action_executions: "Action types",
+  query_metric: "Object metrics",
+  drill_through_metric: "Object metrics",
+  list_skills: "Skills",
+  get_skill_content: "Skills",
+  read_skill_file: "Skills",
+  execute_skill: "Skills",
+  search_capabilities: "Capability mounts",
+  execute_tool: "Capability mounts",
+  run_code: "Capability mounts",
+  run_shell: "Capability mounts",
+};
+
+/** The Professional feature an MCP tool belongs to, or undefined for Community tools. */
+export function professionalToolFeature(toolName: string): string | undefined {
+  return Object.hasOwn(PROFESSIONAL_TOOLS, toolName) ? PROFESSIONAL_TOOLS[toolName] : undefined;
+}
+
+/** A Professional MCP tool is missing on a Community platform. Still a ToolError. */
+export class EditionRequiredToolError extends ToolError {
+  readonly feature: string;
+  readonly required = "professional";
+
+  constructor(feature: string, toolName: string, original: ToolError) {
+    super(
+      `${feature} require the Professional edition; this platform is Community (tool ${toolName} is not available).`,
+      original.code,
+    );
+    this.name = "EditionRequiredToolError";
+    this.feature = feature;
+    this.cause = original;
+  }
+}
+
+const TOOL_MISSING = /not found|unknown tool|no such tool|unsupported tool|not registered/i;
+
+/**
+ * Return `err` unchanged unless a Professional tool failed as unknown on a
+ * Community platform. Never throws; Professional or unknown editions keep the
+ * original error.
+ */
+export async function explainProfessionalToolError(
+  ctx: RequestContext,
+  toolName: string,
+  err: unknown,
+): Promise<unknown> {
+  if (!(err instanceof ToolError) || isDryRun() || !TOOL_MISSING.test(err.message)) return err;
+  const feature = professionalToolFeature(toolName);
+  if (!feature) return err;
+  const edition = await platformEdition(ctx);
+  return edition === "community" ? new EditionRequiredToolError(feature, toolName, err) : err;
+}
+
+/**
+ * The hint a raw `call` prints on stderr when `status`/`pathname` is a 404 on a
+ * Professional route of a Community platform; undefined otherwise. The raw
+ * status and body are left to the caller untouched.
+ */
+export async function professionalCallHint(
+  ctx: RequestContext,
+  pathname: string,
+  status: number,
+): Promise<string | undefined> {
+  if (status !== 404 || isDryRun()) return undefined;
+  const feature = professionalFeature(pathname);
+  if (!feature) return undefined;
+  return (await platformEdition(ctx)) === "community"
+    ? `${feature} require the Professional edition; this platform is Community (HTTP 404 means the route is not part of it).`
+    : undefined;
 }

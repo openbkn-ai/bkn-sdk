@@ -13,13 +13,14 @@ from __future__ import annotations
 
 import re
 from typing import Any
-from urllib.parse import urljoin
+from urllib.parse import urljoin, urlparse
 
 import httpx
 
 from .auth import can_refresh, refreshed_token, token_for
 from .config import Context, resolve_context
-from .errors import HttpError, PlatformVersionError, hint_for
+from .edition import professional_feature
+from .errors import HttpError, PlatformVersionError, ProfessionalEditionRequired, hint_for
 
 __all__ = ["MIN_PLATFORM_VERSION", "call", "request"]
 
@@ -84,17 +85,65 @@ def request(
 
     text = response.text
     if response.is_error:
-        raise HttpError(
+        error = HttpError(
             response.status_code,
             response.reason_phrase,
             text,
             _hint(ctx, response.status_code, text),
         )
+        raise _explain_404(ctx, url, error)
     if not text:
         return None
     if "toon" in response.headers.get("content-type", "").lower():
         return text
     return response.json()
+
+
+def _explain_404(ctx: Context, url: str, error: HttpError) -> HttpError:
+    """A 404 on a Professional route of a Community platform says so.
+
+    Anything else, including a Professional platform's 404 or an edition that
+    cannot be read, is returned unchanged.
+    """
+    if error.status != 404:
+        return error
+    feature = professional_feature(urlparse(url).path)
+    if feature is None or platform_edition(ctx) != "community":
+        return error
+    return ProfessionalEditionRequired(feature, error)
+
+
+def platform_edition(ctx: Context) -> str | None:
+    """The platform edition (`community`, `professional`, ...), read once per base URL.
+
+    From `GET /api/safe/v1/capabilities`, the same endpoint the TypeScript SDK
+    reads. None when it cannot be read: callers then keep the original error
+    rather than guess.
+    """
+    if ctx.base_url not in _editions:
+        _editions[ctx.base_url] = _read_edition(ctx)
+    return _editions[ctx.base_url]
+
+
+def _read_edition(ctx: Context) -> str | None:
+    try:
+        response = _client(ctx).get(
+            urljoin(f"{ctx.base_url}/", EDITION_PATH.lstrip("/")),
+            headers=_headers(ctx, token_for(ctx), has_body=False, extra=None, method_override=None),
+            timeout=min(ctx.timeout, _HEALTH_TIMEOUT * 2),
+        )
+        if response.is_error:
+            return None
+        payload = response.json()
+    except Exception:  # an unreadable edition must never mask the original error
+        return None
+    edition = payload.get("edition") if isinstance(payload, dict) else None
+    return edition if edition in _EDITIONS else None
+
+
+_editions: dict[str, str | None] = {}
+_EDITIONS = frozenset({"community", "professional", "enterprise", "industry"})
+EDITION_PATH = "/api/safe/v1/capabilities"
 
 
 def _hint(ctx: Context, status: int, text: str) -> str | None:
