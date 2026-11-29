@@ -448,7 +448,7 @@ from bkn_osdk.lifecycle import ensure_interaction
 
 with ensure_interaction(ctx, kn_id) as turn:
     arguments = {"kn_id": kn_id, "bkn_context": turn.bkn_context}
-    bkn_osdk.call_tool(ctx, kn_id, "list_skills", arguments)
+    bkn_osdk.call_tool(ctx, kn_id, "get_kn_detail", arguments)
 ```
 
 ### Who is calling
