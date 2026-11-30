@@ -947,7 +947,7 @@ ${config === undefined ? "" : `\n### Operation Config\n\n${config}\n`}
       [yamlBlock("type: object\n"), "Operation Config: unknown field 'type'"],
       [
         yamlBlock("operation_config:\n  type: query\n"),
-        "operation_config.type must be object, relation or tool",
+        "operation_config.type must be object, relation, tool or event",
       ],
       [
         yamlBlock("operation_config:\n  type: object\n  target: x\n"),
@@ -998,5 +998,159 @@ ${config === undefined ? "" : `\n### Operation Config\n\n${config}\n`}
     for (const [config, detail] of cases) {
       expect(check(config).errors).toEqual([`action_types/a.bkn:10: ${detail}`]);
     }
+  });
+
+  it("accepts an event operation that records an event class, by condition or by targets", () => {
+    for (const body of [
+      "operation_config:\n  type: event\n  event_class: late_order\n",
+      "operation_config:\n  type: event\n  event_class: late_order\n  targets:\n    cypher:\n      query: MATCH (o:purchase_order) WHERE o.due_at < $check_time RETURN o\n      parameters:\n        floor:\n          value_from: const\n          value: 3\n",
+      "operation_config:\n  type: event\n  event_class: late_order\n  targets:\n    function:\n      box_id: b\n      tool_id: t\n",
+      "operation_config:\n  type: event\n  event_class: late_order\n  targets:\n    metric:\n      metric_id: m\n      version: 2\n      operator: '>'\n      value: 10\n      subject_key: order_no\n",
+    ]) {
+      const r = check(yamlBlock(body));
+      expect(r.errors).toEqual([]);
+      expect(r.warnings).toEqual([]);
+    }
+  });
+
+  it("rejects an event operation the platform's parser rejects", () => {
+    const cases: Array<[string, string]> = [
+      [
+        "operation_config:\n  type: event\n",
+        "an event operation requires operation_config.event_class",
+      ],
+      [
+        "operation_config:\n  type: object\n  event_class: late_order\n",
+        "operation_config.event_class is only valid for event operations",
+      ],
+      [
+        "operation_config:\n  type: tool\n  targets:\n    function:\n      box_id: b\n      tool_id: t\n",
+        "operation_config.targets is only valid for event operations",
+      ],
+      [
+        "operation_config:\n  type: event\n  event_class: e\n  relation_type_id: r\n",
+        "operation_config.relation_type_id is only valid for relation operations",
+      ],
+      [
+        "operation_config:\n  type: event\n  event_class: e\n  targets:\n    cypher:\n      query: q\n    metric:\n      metric_id: m\n",
+        "operation_config.targets holds exactly one of cypher, function and metric",
+      ],
+      [
+        "operation_config:\n  type: event\n  event_class: e\n  targets: {}\n",
+        "operation_config.targets holds exactly one of cypher, function and metric",
+      ],
+      [
+        "operation_config:\n  type: event\n  event_class: e\n  targets:\n    sql:\n      query: q\n",
+        "operation_config.targets: unknown field 'sql'",
+      ],
+      [
+        "operation_config:\n  type: event\n  event_class: e\n  targets:\n    cypher:\n      statement: q\n",
+        "operation_config.targets.cypher: unknown field 'statement'",
+      ],
+      [
+        "operation_config:\n  type: event\n  event_class: e\n  targets:\n    cypher:\n      query: q\n      parameters:\n        since:\n          from: check_time\n",
+        "operation_config.targets.cypher.parameters.since: unknown field 'from'",
+      ],
+    ];
+    for (const [body, detail] of cases) {
+      expect(check(yamlBlock(body)).errors).toEqual([`action_types/a.bkn:10: ${detail}`]);
+    }
+  });
+
+  // The event class and recognition action examples of the create-bkn spec, as one package.
+  it("passes the create-bkn event class and recognition action examples", () => {
+    const r = validateBknDirectory(
+      bkn({
+        "network.bkn":
+          '---\ntype: knowledge_network\nid: kn1\nname: KN One\nbkn_spec: "3.0"\n---\n',
+        "object_types/purchase_order.bkn": `${ot("purchase_order", "采购订单")}
+## ObjectType: 采购订单
+
+### Data Properties
+
+| Name | Display Name | Type | Description | Mapped Field |
+|------|--------------|------|-------------|--------------|
+| order_no | 订单号 | string | | order_no |
+| buyer_id | 采购员 | string | | buyer_id |
+
+### Keys
+
+Primary Keys: order_no
+Display Key: order_no
+`,
+        "object_types/late_order.bkn": `---
+type: object_type
+id: late_order
+name: 订单超期
+kinds: [event]
+---
+
+## ObjectType: 订单超期
+
+### Event
+
+\`\`\`yaml
+event:
+  source: rule
+  subject: purchase_order
+  handlings:
+    - action_type_id: notify_buyer
+      mode: auto
+      parameters:
+        buyer:
+          value_from: property
+          value: buyer_id
+  escalation:
+    after_hours: 72
+    severity: 紧急
+\`\`\`
+`,
+        "action_types/late_order_check.bkn": `---
+type: action_type
+id: late_order_check
+name: 识别订单超期
+action_intent: add
+---
+
+## ActionType: 识别订单超期
+
+### Operation Config
+
+\`\`\`yaml
+operation_config:
+  type: event
+  event_class: late_order
+\`\`\`
+
+### Bound Object
+
+| Bound Object |
+|--------------|
+| purchase_order |
+
+### Trigger Condition
+
+\`\`\`yaml
+operation: and
+sub_conds:
+  - field: status
+    operation: ==
+    value: 待发货
+  - field: due_at
+    operation: <
+    value_from: check_time
+    value: -PT48H
+\`\`\`
+
+### Schedule
+
+| Type | Expression | Timezone |
+|------|------------|----------|
+| CRON | 0 8 * * * | Asia/Shanghai |
+`,
+      }),
+    );
+    expect(r.errors).toEqual([]);
+    expect(r.warnings).toEqual([]);
   });
 });
