@@ -376,6 +376,13 @@ event:
     severity: 紧急
     action:
       action_type_id: notify_supervisor
+      parameters:
+        buyer:
+          value_from: property
+          value: buyer_id
+        reason:
+          value_from: const
+          value: 超期 72 小时未发货
 ```
 ````
 
