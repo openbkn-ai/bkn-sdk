@@ -238,7 +238,7 @@ Semantic（每个取值在一个对象类中至多一次）：
 
 | Semantic | 含义 | 允许的 Type | 规则 |
 |----------|------|-------------|------|
-| `event_time` | 事件发生时间 | `date`、`datetime`、`timestamp` | 有它的对象类即事件类 |
+| `event_time` | 事件发生时间 | `date`、`datetime`、`timestamp` | 只说明属性含义；事件类用 `kinds: [event]` 声明，见「事件类」 |
 | `end_time` | 事件结束时间 | 同上 | 必须与 `event_time` 同时出现 |
 | `valid_from` | 有效期开始 | 同上 | 可单独出现 |
 | `valid_to` | 有效期结束；空值表示长期有效 | 同上 | 可单独出现 |
@@ -333,6 +333,76 @@ RETURN s.lead_time_days
   - 返回一列标量，至多一行：0 行得到 null，多于一行报错。需要聚合就在 Cypher 里聚合（`count`、`sum` 等）。
 - **Parameters**：同行动类的 `Parameter Binding`。
 - 不要写没有 `####` 的扁平表。
+
+### 事件类（`kinds: [event]`）
+
+> 专业版（Professional）能力，只在目标平台是专业版及以上、包为 3.0 时写；2.x 包不认识事件类。
+
+事件类是一种对象类：frontmatter 写 `kinds: [event]`，正文写一个 `### Event` 小节（YAML 块，配置在 `event` 键下），
+每个对象是知识网络事件账本中的一条事件。事件类的 `Data Source`、`Data Properties`、`Logic Properties`、`Keys`
+由平台生成，不写；到关于对象类的关系 `{id}_subject` 也由平台维护，不写。
+
+````markdown
+---
+type: object_type
+id: late_order
+name: 订单超期
+kinds: [event]
+---
+
+## ObjectType: 订单超期
+
+每个对象是一条“订单超期”事件。
+
+### Event
+
+```yaml
+event:
+  source: rule
+  subject: purchase_order
+  severity: 高
+  handling_note: 通知采购员催单；3 天仍未发货，升级到采购主管。
+  handlings:
+    - action_type_id: notify_buyer
+      mode: auto
+      parameters:
+        buyer:
+          value_from: property
+          value: buyer_id
+    - action_type_id: open_ticket
+      mode: suggest
+  escalation:
+    after_hours: 72
+    severity: 紧急
+    action:
+      action_type_id: notify_supervisor
+      parameters:
+        buyer:
+          value_from: property
+          value: buyer_id
+        reason:
+          value_from: const
+          value: 超期 72 小时未发货
+```
+````
+
+| 键 | 必需 | 说明 |
+|----|:----:|------|
+| `source` | 是 | `rule`：由记录事件的行动类按计划识别（见「记录事件」）；`report`：由人或应用登记 |
+| `subject` | 是 | 事件关于的对象类 ID：包内只有一个主键的对象类，不能是事件类自身 |
+| `severity` | 否 | 事件的默认严重程度，最长 16 个字符 |
+| `merge_hours` | 否 | 合并窗口（小时，不小于 0）：窗口内关于同一对象的登记记为重复 |
+| `handling_note` | 否 | 处置说明：发生这类事件时该做什么，最长 500 个字符 |
+| `handlings` | 否 | 处置列表，最多 10 条，同一行动类只出现一次 |
+| `escalation` | 否 | 升级：事件开启后超过指定时长仍未结束时平台采取的措施 |
+
+- `handlings` 每条写 `action_type_id`、`mode` 与可选的 `parameters`：
+  - `action_type_id`：作用于 `subject` 的行动类，不能是记录事件的行动类。
+  - `mode`：`auto` 由平台对每条新事件关于的对象自动执行，只用于 `source: rule`；`suggest` 只推荐给处理事件的人。
+  - `parameters`：按行动类的输入名给值，`value_from: const` 取 `value` 的固定值，`value_from: property` 取 `subject` 中名为 `value` 的属性。`auto` 时行动类的每个输入都要给值。
+- `escalation` 写 `after_hours`（大于 0、不超过 720），再写 `severity`（升级后的严重程度）与 `action`（`action_type_id` 与 `parameters`，规则同 `auto` 的处置，只用于 `source: rule`）中的至少一项。事件到期时仍未结束才升级，每个事件最多升级一次。
+- 只写 `handlings`，不写早期的单条写法 `handling_action`。
+- 事件类的 `id` 最长 64 个字符；处置与升级引用的行动类在包内定义。
 
 ## 关系类（relation_types/*.bkn）
 
@@ -500,14 +570,14 @@ frontmatter：`action_intent`（`add` / `modify` / `delete`，必填）、`alias
 
 | 小节 | 说明 |
 |------|------|
-| `Operation Config` | 必需（OpenBKN 0.2.2 起），YAML：`operation_config:` 下写 `type`（`object` / `relation` / `tool`）及关系字段，见下文「三类操作」 |
+| `Operation Config` | 必需（OpenBKN 0.2.2 起），YAML：`operation_config:` 下写 `type`（`object` / `relation` / `tool` / `event`）及关系字段或记录事件的字段，见下文「操作类型」 |
 | `Bound Object` | 一列 `Bound Object`：绑定的对象类 ID。`object`、`relation` 必须绑定；`tool` 不绑定（表中不写数据行），此时不能写触发条件，参数也不能取自属性 |
 | `Affect Object` | 可选，列 `Affect Object \| Affect Description`：受影响的对象类与说明。关系操作不能写 |
 | `Impact Contracts` | 可选，YAML：`impact_contracts:` 下的列表，每项 `object_type_id`、`expected_operation`（`add` / `modify` / `delete`）、`description`、`affected_fields` |
 | `Trigger Condition` | 可选，条件 YAML，直接写条件（不要包在 `condition:` 下） |
 | `Action Source` | 列 `Type \| BoxID \| ToolID \| McpID \| ToolName`；`tool` 填 `BoxID`、`ToolID`，`mcp` 填 `McpID`、`ToolName`，其余留空 |
 | `Parameter Binding` | 列 `Name \| Type \| Source \| Operation \| ValueFrom \| Value \| Description` |
-| `Schedule` | 列 `Type \| Expression`：`FIX_RATE`（间隔）或 `CRON`；可留空表 |
+| `Schedule` | 列 `Type \| Expression`：`FIX_RATE`（间隔）或 `CRON`；可留空表。记录事件的行动类必需，另加 `Timezone` 列 |
 
 参数表：
 
@@ -519,15 +589,16 @@ frontmatter：`action_intent`（`add` / `modify` / `delete`，必填）、`alias
 - 参数名不能重复；点分名称（`order.id`）表示嵌套位置，两个参数的路径不能互为前缀。
 - `Source` 是参数在工具请求中的位置：`Query`、`Body`、`Header`、`Path`。值的来源写在 `ValueFrom`，不是 `Source`。
 
-### 三类操作
+### 操作类型
 
 | `type` | `Bound Object` | `Trigger Condition` | 执行时的目标 |
 |--------|----------------|---------------------|--------------|
 | `object` | 必须 | 新建（`action_intent: add`）不能写；修改、删除可以写 | 新建：调用方填写被 `property` 参数引用的属性，且必须全部填写；修改、删除：调用方指定实例主键 |
 | `relation` | 必须，是关系的一端 | 可写，约束 `Bound Object` 一端 | 调用方指定一对起点与终点实例 |
 | `tool` | 不绑定 | 不能写 | 无对象，只传参数 |
+| `event` | 必须，是事件类的 `subject` | 与 `targets` 二选一 | 平台按 `Schedule` 挑选，见「记录事件」 |
 
-条件只校验调用方指定的实例能否执行，不会按条件扫描实例。要对已有实例执行（读取它的属性），用 `object` 加 `modify` 或 `delete`，
+除记录事件外，条件只校验调用方指定的实例能否执行，不会按条件扫描实例。要对已有实例执行（读取它的属性），用 `object` 加 `modify` 或 `delete`，
 不要用 `add`：`add` 表示新建实例，属性值由调用方填写。
 
 关系操作（为采购订单指定供应商）：
@@ -596,6 +667,67 @@ operation_config:
 
 工具必须在目标平台上存在：引用的工具箱工具或 MCP 工具找不到时 `push` 失败；
 只想导入模型时用 `openbkn bkn push <dir> --binding-policy detach`，导入后在平台上重新绑定。
+
+### 记录事件（`type: event`）
+
+> 专业版能力，只在 3.0 包中写。
+
+来源为 `rule` 的事件类由一个记录事件的行动类识别：平台按 `Schedule` 检查，挑出 `Bound Object` 中当前异常的对象，
+新出现的对象开启事件，不再被挑中的对象结束事件。它不调用工具，也不写业务数据。
+
+- `operation_config` 写 `type: event` 与 `event_class`（来源为 `rule` 的事件类 ID）；`Bound Object` 是该事件类的 `subject`。一个事件类最多一个记录事件的行动类。
+- `action_intent: add`；不写 `Action Source` 与 `Parameter Binding`。
+- 必须写 `Schedule`，带 `Timezone`（IANA 时区名，如 `Asia/Shanghai`）：`FIX_RATE` 的 `Expression` 是正整数加 `m`、`h` 或 `d`（如 `30m`、`1d`），`CRON` 是五段 cron 表达式；两次检查至少间隔 5 分钟。
+- 挑选对象的依据二选一：
+  - `Trigger Condition`：取值只能是 `const`、`property`、`check_time`（检查时间，`value` 可写偏移，如 `-PT48H`）、`check_date`（检查日期）。
+  - `operation_config.targets` 下的一种：`cypher`（`query` 只读查询，可用 `$check_time`、`$check_date`；`parameters`）、`function`（`box_id`、`tool_id`、`parameters`）、`metric`（`metric_id`、`version`、`operator`、`value`、`subject_key`）。
+
+````markdown
+---
+type: action_type
+id: late_order_check
+name: 识别订单超期
+action_intent: add
+---
+
+## ActionType: 识别订单超期
+
+每天早上找出交期已过 48 小时仍未发货的采购订单。
+
+### Operation Config
+
+```yaml
+operation_config:
+  type: event
+  event_class: late_order
+```
+
+### Bound Object
+
+| Bound Object |
+|--------------|
+| purchase_order |
+
+### Trigger Condition
+
+```yaml
+operation: and
+sub_conds:
+  - field: status
+    operation: ==
+    value: 待发货
+  - field: due_at
+    operation: <
+    value_from: check_time
+    value: -PT48H
+```
+
+### Schedule
+
+| Type | Expression | Timezone |
+|------|------------|----------|
+| CRON | 0 8 * * * | Asia/Shanghai |
+````
 
 ### 条件 YAML
 
@@ -724,6 +856,7 @@ capabilities:
 | `importance: secondary` + `fallback_for` 的替代路径关系 | 不建这条关系；在主关系描述里写明替代匹配规则与「结果待确认」 |
 | `lifecycle` 为 `deprecated` 的定义 | 不导入；已在平台上的用平台删除 |
 | 行动类的 `aliases` | 行动描述 |
+| 事件类（`kinds: [event]`、`### Event`）与记录事件的行动类（`type: event`） | 不写，2.x 不认识事件类；需要时把识别条件与处置方式写进相关对象类的描述 |
 
 其余写法与 3.0 相同，2.x 都能读：`### Action Source` 与列 `BoxID`、`ToolID`、`McpID`、`ToolName`，
 参数表 `Name | Type | Source | Operation | ValueFrom | Value | Description`，直接写的条件 YAML，`action_intent`。
@@ -745,5 +878,5 @@ capabilities:
 3. 引用的 ID（端点、映射属性、`value_type`、`fallback_for`、`replaced_by`、绑定对象、概念分组成员）必须在包内已定义。
 4. 表格列名、小节标题严格按本文；不要写 HTML 注释、引用块或其他说明文字到小节里。
 5. ID 用小写字母、数字、下划线；显示名和描述用中文（除非另有要求）。
-6. 必需内容：所有定义 `type`、`id`、`name`；对象类 `Data Properties`、`Keys`；关系类 `Endpoint` 与对应映射小节；行动类 `action_intent` 与 `Operation Config`；值类型 `Definition`；概念分组 `Object Types`。
+6. 必需内容：所有定义 `type`、`id`、`name`；对象类 `Data Properties`、`Keys`（事件类不写，改写 `kinds: [event]` 与 `### Event`）；关系类 `Endpoint` 与对应映射小节；行动类 `action_intent` 与 `Operation Config`；值类型 `Definition`；概念分组 `Object Types`。
 7. 写默认值等于不写，但不要写出来：`importance: primary`、`lifecycle.status: active`、`Required: false`、主键的 `Required: true`。

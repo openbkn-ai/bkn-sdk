@@ -587,13 +587,26 @@ function declaresSpec3(networkText: string): boolean {
   }
 }
 
-const OPERATION_CONFIG_FIELDS = [
-  "type",
+const RELATION_OPERATION_FIELDS = [
   "relation_type_id",
   "relation_operation",
   "anchor_role",
   "other_object_condition",
 ] as const;
+// A recognition action (type event, Professional) records the events of an event class.
+const EVENT_OPERATION_FIELDS = ["event_class", "targets"] as const;
+const OPERATION_CONFIG_FIELDS = [
+  "type",
+  ...RELATION_OPERATION_FIELDS,
+  ...EVENT_OPERATION_FIELDS,
+] as const;
+const TARGET_PARAMETER_FIELDS = ["value_from", "value"];
+// The fields of each kind of targets, as the platform's parser knows them.
+const TARGET_FIELDS: Record<string, readonly string[]> = {
+  cypher: ["query", "parameters"],
+  function: ["box_id", "tool_id", "parameters"],
+  metric: ["metric_id", "version", "operator", "value", "subject_key"],
+};
 const CONDITION_FIELDS = [
   "object_type_id",
   "field",
@@ -616,6 +629,43 @@ function conditionFieldError(value: unknown, path: string): string | undefined {
   for (const [index, child] of children.entries()) {
     const error = conditionFieldError(child, `${path}.sub_conds[${index}]`);
     if (error) return error;
+  }
+  return undefined;
+}
+
+/**
+ * The targets a recognition action selects its objects by, when not by its condition: exactly one
+ * of cypher, function and metric. The platform checks their values; this checks their fields.
+ */
+function eventTargetsError(value: unknown): string | undefined {
+  if (value === undefined || value === null) return undefined;
+  const path = "operation_config.targets";
+  if (typeof value !== "object" || Array.isArray(value)) return `${path} must be an object`;
+  const targets = value as Record<string, unknown>;
+  const unknown = strictKeys(targets, Object.keys(TARGET_FIELDS));
+  if (unknown) return `${path}: ${unknown}`;
+  const kinds = Object.keys(TARGET_FIELDS).filter(
+    (kind) => targets[kind] !== undefined && targets[kind] !== null,
+  );
+  if (kinds.length !== 1) return `${path} holds exactly one of cypher, function and metric`;
+  const kind = kinds[0] as string;
+  const target = targets[kind];
+  if (typeof target !== "object" || Array.isArray(target))
+    return `${path}.${kind} must be an object`;
+  const fields = target as Record<string, unknown>;
+  const field = strictKeys(fields, TARGET_FIELDS[kind] ?? []);
+  if (field) return `${path}.${kind}: ${field}`;
+  const parameters = fields.parameters;
+  if (parameters === undefined || parameters === null) return undefined;
+  if (typeof parameters !== "object" || Array.isArray(parameters)) {
+    return `${path}.${kind}.parameters must map each parameter name to its value`;
+  }
+  for (const [name, parameter] of Object.entries(parameters as Record<string, unknown>)) {
+    if (!parameter || typeof parameter !== "object" || Array.isArray(parameter)) {
+      return `${path}.${kind}.parameters.${name} must be an object`;
+    }
+    const error = strictKeys(parameter as Record<string, unknown>, TARGET_PARAMETER_FIELDS);
+    if (error) return `${path}.${kind}.parameters.${name}: ${error}`;
   }
   return undefined;
 }
@@ -672,18 +722,28 @@ function validateOperationConfig(
   const unknown = strictKeys(fields, OPERATION_CONFIG_FIELDS);
   if (unknown) return fail(`operation_config: ${unknown}`);
   const type = fields.type;
-  if (type !== "object" && type !== "relation" && type !== "tool") {
-    return fail("operation_config.type must be object, relation or tool");
+  if (type !== "object" && type !== "relation" && type !== "tool" && type !== "event") {
+    return fail("operation_config.type must be object, relation, tool or event");
   }
-  const relationFields = OPERATION_CONFIG_FIELDS.filter(
-    (key) =>
-      key !== "type" && fields[key] !== undefined && fields[key] !== null && fields[key] !== "",
-  );
-  if (type !== "relation") {
-    return relationFields.length > 0
-      ? fail(`operation_config.${relationFields[0]} is only valid for relation operations`)
-      : { errors: [], warnings: [] };
+  const given = (key: string) =>
+    fields[key] !== undefined && fields[key] !== null && fields[key] !== "";
+  const relationField = RELATION_OPERATION_FIELDS.find(given);
+  if (type !== "relation" && relationField) {
+    return fail(`operation_config.${relationField} is only valid for relation operations`);
   }
+  const eventField = EVENT_OPERATION_FIELDS.find(given);
+  if (type !== "event" && eventField) {
+    return fail(`operation_config.${eventField} is only valid for event operations`);
+  }
+  if (type === "event") {
+    // The platform checks the class, the bound object, the condition and the schedule.
+    if (typeof fields.event_class !== "string" || fields.event_class.trim() === "") {
+      return fail("an event operation requires operation_config.event_class");
+    }
+    const targets = eventTargetsError(fields.targets);
+    return targets ? fail(targets) : { errors: [], warnings: [] };
+  }
+  if (type !== "relation") return { errors: [], warnings: [] };
   if (typeof fields.relation_type_id !== "string" || fields.relation_type_id.trim() === "") {
     return fail("a relation operation requires operation_config.relation_type_id");
   }
