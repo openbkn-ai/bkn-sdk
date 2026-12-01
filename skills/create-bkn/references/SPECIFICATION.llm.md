@@ -287,18 +287,18 @@ Incremental Key: {属性名}                # 可选，可留空，类型可作�
 
 ### Logic Properties
 
-每个逻辑属性一个 `####` 子项，子项下用独占一行的粗体标签分隔各块（Meta、Source、Statement 为语句块，Parameters、Analysis Dimensions 为表）：
+每个逻辑属性一个 `####` 子项，子项下用独占一行的粗体标签分隔各块（Meta、Source、Statement 为语句块，Parameters、Analysis Dimensions 为表）。下面两个例子取自 [examples/clinic-lab/object_types/patient.bkn](examples/clinic-lab/object_types/patient.bkn)，是逻辑属性最常见的两种写法：沿关系统计（`count`、`sum` 等）和沿关系取最近一条的某个属性。
 
 ````markdown
 ### Logic Properties
 
-#### lead_time_days
+#### pending_lab_orders
 
 **Meta**
 
 | Display Name | Type | Description |
 |--------------|------|-------------|
-| 交期天数 | cypher | 按供应商计算交期 |
+| 待出报告检验数 | cypher | 已开单、还没出报告的检验申请数 |
 
 **Source**
 
@@ -309,29 +309,57 @@ Incremental Key: {属性名}                # 可选，可留空，类型可作�
 **Statement**
 
 ```cypher
-MATCH (s:supplier {supplier_id: $supplier_id})
-RETURN s.lead_time_days
+MATCH (n:patient)<-[:order_for_patient]-(m:lab_order)
+WHERE n.patient_id = $id
+  AND m.reported_at IS NULL
+RETURN count(m) AS value
 ```
 
 **Parameters**
 
 | Name | Type | Source | Operation | ValueFrom | Value | Description |
 |------|------|--------|-----------|-----------|-------|-------------|
-| supplier_id | string | Query | | property | supplier_id | 供应商 |
-| as_of | string | Query | | input | | 查询日期 |
+| id | string | | | property | patient_id | 患者主键 |
 
-**Analysis Dimensions**
+#### latest_critical_level
 
-| Name | Display Name | Type | Description |
-|------|--------------|------|-------------|
+**Meta**
+
+| Display Name | Type | Description |
+|--------------|------|-------------|
+| 最近一次危急程度 | cypher | 最近一次开单的检验申请的危急程度 |
+
+**Source**
+
+| Source Type |
+|-------------|
+| cypher |
+
+**Statement**
+
+```cypher
+MATCH (n:patient)<-[:order_for_patient]-(m:lab_order)
+WHERE n.patient_id = $id
+RETURN m.critical_level AS value
+ORDER BY m.ordered_at DESC
+LIMIT 1
+```
+
+**Parameters**
+
+| Name | Type | Source | Operation | ValueFrom | Value | Description |
+|------|------|--------|-----------|-----------|-------|-------------|
+| id | string | | | property | patient_id | 患者主键 |
 ````
 
 - **Meta**：`Type` 为 `cypher`。逻辑属性只有 `cypher` 这一种来源；`tool`、`metric` 都不能写，会被平台拒绝。
 - **Source**：只写一列 `Source Type`，值为 `cypher`。
 - **Statement**：粗体标签 `**Statement**` 后跟且只跟一个 ` ```cypher ` 围栏代码块，块内是只读 Cypher 语句（不能有写子句）。
-  - 从当前对象实例出发：用主键参数定位它，如 `MATCH (s:supplier {supplier_id: $supplier_id})`；复合主键每个主键一个参数。参数在 **Parameters** 里声明，`ValueFrom` 为 `property`（取当前实例的属性）、`input`（调用时传入）或 `const`，在语句里写作 `$<name>`。
-  - 返回一列标量，至多一行：0 行得到 null，多于一行报错。需要聚合就在 Cypher 里聚合（`count`、`sum` 等）。
-- **Parameters**：同行动类的 `Parameter Binding`。
+  - 从当前对象实例出发：当前实例写作 `n`，单主键用 `WHERE n.<主键> = $id` 定位；复合主键每个主键一个参数，参数名与主键同名，用 `AND` 连接。关系另一端的对象写作 `m`，关系方向按关系类的 Source → Target 写（当前对象类是 Target 时写 `<-[:关系类]-`）。
+  - 返回一列标量，至多一行，写作 `RETURN … AS value`：0 行得到 null，多于一行报错。要汇总就在 Cypher 里聚合（`count`、`count(DISTINCT …)`、`sum`、`avg`、`max`、`min`）；要取一条就用 `ORDER BY … LIMIT 1`。
+  - 统计同一对象类的其他实例时，不走关系，另写 `MATCH (m:<本类>)`，用 `m.<属性> = n.<属性>` 限定同组，要排除当前实例就加 `m.<主键> <> n.<主键>`；只用当前实例自己的属性计算时，直接 `RETURN n.<属性a> - n.<属性b> AS value`。
+  - 按这个形状写（一跳关系、条件之间只用 `AND`、条件值写字面量），Studio 打开时会还原成「配置」表单；更复杂的语句（多跳、`OR`、参数化条件）照样能用，只是在 Studio 里按 Cypher 编辑。
+- **Parameters**：同行动类的 `Parameter Binding`，`Source` 留空。`ValueFrom` 为 `property`（取当前实例的属性）、`input`（调用时传入）或 `const`，在语句里写作 `$<name>`。语句里的每个 `$name` 都要声明，声明的每个参数也必须在语句里用到，否则平台拒绝保存。
 - 不要写没有 `####` 的扁平表。
 
 ### 事件类（`kinds: [event]`）

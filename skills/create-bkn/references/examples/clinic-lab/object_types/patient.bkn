@@ -37,6 +37,65 @@ age:
 
 ### Logic Properties
 
+#### pending_lab_orders
+
+**Meta**
+
+| Display Name | Type | Description |
+|--------------|------|-------------|
+| 待出报告检验数 | cypher | 已开单、还没出报告的检验申请数 |
+
+**Source**
+
+| Source Type |
+|-------------|
+| cypher |
+
+**Statement**
+
+```cypher
+MATCH (n:patient)<-[:order_for_patient]-(m:lab_order)
+WHERE n.patient_id = $id
+  AND m.reported_at IS NULL
+RETURN count(m) AS value
+```
+
+**Parameters**
+
+| Name | Type | Source | Operation | ValueFrom | Value | Description |
+|------|------|--------|-----------|-----------|-------|-------------|
+| id | string | | | property | patient_id | 患者主键 |
+
+#### latest_critical_level
+
+**Meta**
+
+| Display Name | Type | Description |
+|--------------|------|-------------|
+| 最近一次危急程度 | cypher | 最近一次开单的检验申请的危急程度 |
+
+**Source**
+
+| Source Type |
+|-------------|
+| cypher |
+
+**Statement**
+
+```cypher
+MATCH (n:patient)<-[:order_for_patient]-(m:lab_order)
+WHERE n.patient_id = $id
+RETURN m.critical_level AS value
+ORDER BY m.ordered_at DESC
+LIMIT 1
+```
+
+**Parameters**
+
+| Name | Type | Source | Operation | ValueFrom | Value | Description |
+|------|------|--------|-----------|-----------|-------|-------------|
+| id | string | | | property | patient_id | 患者主键 |
+
 ### Keys
 
 Primary Keys: patient_id

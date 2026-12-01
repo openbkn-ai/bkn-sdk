@@ -1,6 +1,6 @@
 # BKN Directory Checksum
 # format: 2
-# generated: 2026-11-12T04:02:40+01:00
+# generated: 2026-12-01T08:04:45+01:00
 SKILL.md  sha256:e08094769537e2b8
 action_type:revoke_lab_order  sha256:55079b59a90d8cff
 concept_group:lab  sha256:4b9db9e98f2898fb
@@ -8,7 +8,7 @@ network  sha256:396d02f18cd29713
 object_type:department  sha256:7a9ac15faee7c816
 object_type:doctor  sha256:ac74cd33491e74b8
 object_type:lab_order  sha256:96051d7dcd56b51d
-object_type:patient  sha256:c8aa64a05f854b81
+object_type:patient  sha256:3b9f1380a95833c6
 relation_type:department_under  sha256:4f69081cfc79d539
 relation_type:doctor_in_department  sha256:9e1b4891670b8894
 relation_type:order_by_doctor  sha256:95a7de7c23f719db
