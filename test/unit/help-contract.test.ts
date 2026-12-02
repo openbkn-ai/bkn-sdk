@@ -110,3 +110,59 @@ describe("command tree", () => {
     });
   });
 });
+
+/**
+ * Edition tags. A Community user who follows an untagged paid workflow gets a
+ * refusal, so the tag is part of the contract (#269). Wording only: the paths
+ * below are the groups and commands each edition gates.
+ */
+describe("edition tags", () => {
+  const PROFESSIONAL = [
+    "toolbox",
+    "toolbox export",
+    "toolbox import",
+    "function",
+    "api",
+    "tool",
+    "sandbox",
+    "skill",
+    "mcp",
+    "eval",
+    "admin role create",
+    "admin role update",
+    "admin role delete",
+    "admin role grant-perm",
+    "admin role revoke-perm",
+    "bkn action-type",
+    "bkn action-log",
+    "bkn action-execution",
+    "bkn action-schedule",
+    "bkn capability",
+    "bkn version",
+    "bkn event",
+    "bkn object-metric",
+  ];
+  const ENTERPRISE = ["admin row-filter"];
+
+  function summaryOf(path: string): string {
+    const found = flatten(tree().commands).find((c) => c.path === path);
+    return found?.summary ?? `<missing: ${path}>`;
+  }
+
+  it("tags every Professional group and command in its description", () => {
+    const untagged = PROFESSIONAL.filter((p) => !summaryOf(p).includes("(Professional)"));
+    expect(untagged).toEqual([]);
+  });
+
+  it("tags every Enterprise group in its description", () => {
+    const untagged = ENTERPRISE.filter((p) => !summaryOf(p).includes("(Enterprise)"));
+    expect(untagged).toEqual([]);
+  });
+
+  it("marks the paid tasks in the root guide and leads with Community ones", () => {
+    const guide = tree().guide;
+    expect(guide).toContain("Ship an API (Professional)");
+    expect(guide).toContain("Ship some code (Professional)");
+    expect(guide.indexOf("Answer a question")).toBeLessThan(guide.indexOf("Ship an API"));
+  });
+});

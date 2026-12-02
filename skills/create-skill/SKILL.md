@@ -12,6 +12,8 @@ description: >-
 
 # Create Skill
 
+> **Professional or above:** registering a Skill and a function tool, and running code in the sandbox, are Execution Factory features. On a Community platform `openbkn skill`, `function`, `toolbox` and `sandbox` are refused; authoring the files still works.
+
 Author a Skill package the execution factory can register and an agent can follow. No platform
 code is involved: the agent already has `get_skill_content`, `search_capabilities`,
 `get_kn_detail`, `query_metric`, `execute_tool` and `execute_action`; the Skill's job is to say

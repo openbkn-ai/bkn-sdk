@@ -83,7 +83,7 @@ const draftOption = (c: Command) =>
 
 export function skillCommand(): Command {
   const cmd = new Command("skill").description(
-    "Skill packages (SKILL.md + files) agents load on demand",
+    "Skill packages (SKILL.md + files) agents load on demand (Professional)",
   );
 
   // The market takes the same filters as the workspace list except `status`:
@@ -412,7 +412,11 @@ export function skillCommand(): Command {
 
   guide(
     cmd,
-    `READING A SKILL
+    `EDITION
+  Skill registration is part of Execution Factory: Professional or above. Community
+  platforms refuse this group.
+
+READING A SKILL
   content <id> gives the SKILL.md index; files <id> [path] walks the package; read-file
   pulls one file. Read progressively — do not download the whole archive to answer a question.
 

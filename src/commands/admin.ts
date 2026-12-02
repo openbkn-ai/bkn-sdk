@@ -367,7 +367,7 @@ export function adminCommand(): Command {
     });
   role
     .command("create")
-    .description("Create a custom role (bkn-safe; built-in roles are read-only)")
+    .description("Create a custom role (bkn-safe; built-in roles are read-only) (Professional)")
     .requiredOption("--name <name>", "role name")
     .option("--description <text>", "role description")
     .action(async (opts, cmd: Command) => {
@@ -378,7 +378,7 @@ export function adminCommand(): Command {
     });
   role
     .command("update <role>")
-    .description("Update a custom role's name/description (403 on built-in)")
+    .description("Update a custom role's name/description (403 on built-in) (Professional)")
     .option("--name <name>", "new name")
     .option("--description <text>", "new description")
     .action(async (roleId: string, opts, cmd: Command) => {
@@ -392,7 +392,7 @@ export function adminCommand(): Command {
     });
   role
     .command("delete <role>")
-    .description("Delete a custom role (403 on built-in)")
+    .description("Delete a custom role (403 on built-in) (Professional)")
     .option("-y, --yes", "skip confirmation")
     .action(async (roleId: string, _opts, cmd: Command) => {
       printJson(await clientFrom(cmd).admin.roleDelete(roleId), outputOptions(cmd));
@@ -403,7 +403,9 @@ export function adminCommand(): Command {
   ] as const) {
     role
       .command(`${verb} <role>`)
-      .description(`${grant ? "Grant" : "Revoke"} a permission on a custom role (403 on built-in)`)
+      .description(
+        `${grant ? "Grant" : "Revoke"} a permission on a custom role (403 on built-in) (Professional)`,
+      )
       .requiredOption(
         "--resource-type <t>",
         "resource type: knowledge_network|catalog|resource|tool_box|function|mcp|skill",
@@ -426,10 +428,11 @@ export function adminCommand(): Command {
 
   const rowFilter = admin
     .command("row-filter")
-    .description("Enterprise fixed-condition row filtering for object queries");
+    .description("Fixed-condition row filtering for object queries (Enterprise)");
   guide(
     rowFilter,
-    `Row filters only narrow rows after base query_data authorization succeeds.
+    `Enterprise edition only; Community and Professional platforms serve none of this group, reads included.
+Row filters only narrow rows after base query_data authorization succeeds.
 Read a snapshot first and carry its revision into apply/delete. Omit
 --expected-revision only when creating a new policy or deleting one known to be absent.`,
   );
