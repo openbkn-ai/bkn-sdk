@@ -50,8 +50,8 @@ from dataclasses import dataclass
 from typing import Any
 
 from .config import Context
-from .edition import TOOL_MISSING, professional_tool_feature
-from .errors import BknError, ProfessionalToolRequired, ToolError
+from .edition import TOOL_MISSING, below_required, requirement_for_tool
+from .errors import BknError, EditionToolRequired, ToolError
 from .http import platform_edition, request
 
 __all__ = ["MCP_PATH", "ToolResult", "call_tool", "tool_catalog"]
@@ -123,17 +123,20 @@ def call_tool(ctx: Context, kn_id: str, name: str, arguments: dict[str, Any]) ->
 
 
 def _explain_missing_tool(ctx: Context, name: str, error: ToolError) -> ToolError:
-    """An unknown Professional tool on a Community platform says so.
+    """An unknown tool of a higher edition on a platform below it says so.
 
-    Any other failure, a Professional platform or an unreadable edition keeps the
-    original error.
+    Any other failure, a platform of the right edition or an unreadable edition
+    keeps the original error.
     """
-    feature = professional_tool_feature(name)
-    if feature is None or not TOOL_MISSING.search(error.message):
+    need = requirement_for_tool(name)
+    if need is None or not TOOL_MISSING.search(error.message):
         return error
-    if platform_edition(ctx) != "community":
+    current = platform_edition(ctx)
+    if current is None or not below_required(current, need):
         return error
-    return ProfessionalToolRequired(feature, name, error)
+    return EditionToolRequired(
+        need.feature, name, error, required=need.required, current=current, plural=need.plural
+    )
 
 
 def _attempt(ctx: Context, kn_id: str, name: str, arguments: dict[str, Any]) -> ToolResult:

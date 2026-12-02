@@ -2130,3 +2130,56 @@ describe("vega semantic-task apply", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 });
+
+describe("vega connector-type list required_edition", () => {
+  const connectors = {
+    entries: [
+      {
+        type: "mysql",
+        name: "MySQL",
+        mode: "local",
+        category: "table",
+        enabled: true,
+        available: true,
+        required_edition: "community",
+      },
+      {
+        type: "oracle",
+        name: "Oracle",
+        mode: "local",
+        category: "table",
+        enabled: true,
+        available: true,
+        required_edition: "professional",
+      },
+    ],
+    total_count: 2,
+  };
+
+  it("shows the edition column in the human view", async () => {
+    mockFetch(connectors);
+    const output = vi.spyOn(process.stdout, "write").mockImplementation(() => true);
+
+    await cli().parseAsync([...cliBase, "connector-type", "list"], { from: "user" });
+
+    const text = output.mock.calls.map(([value]) => String(value)).join("");
+    expect(text).toMatch(/required_edition/);
+    expect(text).toMatch(/oracle\s+Oracle\s+table\s+local\s+true\s+true\s+professional/);
+  });
+
+  it("keeps required_edition in --json, and accepts a platform that omits it", async () => {
+    mockFetch({
+      entries: [{ ...connectors.entries[1], required_edition: null }, connectors.entries[0]],
+      total_count: 2,
+    });
+    const output = vi.spyOn(process.stdout, "write").mockImplementation(() => true);
+
+    await cli()
+      .option("--json")
+      .parseAsync([...cliBase, "connector-type", "list", "--json"], { from: "user" });
+
+    const parsed = JSON.parse(output.mock.calls.map(([value]) => String(value)).join(""));
+    expect(parsed.entries[1].required_edition).toBe("community");
+    expect(parsed.entries[0].required_edition).toBeUndefined();
+  });
+});

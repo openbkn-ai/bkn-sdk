@@ -1,0 +1,572 @@
+[
+  {
+    "name": "eval list on community",
+    "method": "GET",
+    "path": "/api/bkn-backend/v1/knowledge-networks/kn1/evals",
+    "status": 404,
+    "body": "{\"error\": \"not found\"}",
+    "edition": "community",
+    "expect": {
+      "feature": "Eval",
+      "required": "professional",
+      "current": "community",
+      "message": "Eval requires the Professional edition; this platform is Community."
+    }
+  },
+  {
+    "name": "eval mcp on community",
+    "method": "POST",
+    "path": "/api/bkn-backend/v1/eval/mcp/",
+    "status": 404,
+    "body": "{\"error\": \"not found\"}",
+    "edition": "community",
+    "expect": {
+      "feature": "Eval",
+      "required": "professional",
+      "current": "community",
+      "message": "Eval requires the Professional edition; this platform is Community."
+    }
+  },
+  {
+    "name": "eval on professional keeps 404",
+    "method": "GET",
+    "path": "/api/bkn-backend/v1/knowledge-networks/kn1/evals",
+    "status": 404,
+    "body": "{\"error\": \"not found\"}",
+    "edition": "professional",
+    "expect": null
+  },
+  {
+    "name": "eval edition unreadable keeps 404",
+    "method": "GET",
+    "path": "/api/bkn-backend/v1/knowledge-networks/kn1/evals",
+    "status": 404,
+    "body": "{\"error\": \"not found\"}",
+    "edition": null,
+    "expect": null
+  },
+  {
+    "name": "action types on community",
+    "method": "GET",
+    "path": "/api/bkn-backend/v1/knowledge-networks/kn1/action-types",
+    "status": 404,
+    "body": "{\"error\": \"not found\"}",
+    "edition": "community",
+    "expect": {
+      "feature": "Action types",
+      "required": "professional",
+      "current": "community",
+      "message": "Action types require the Professional edition; this platform is Community."
+    }
+  },
+  {
+    "name": "community route never explained",
+    "method": "GET",
+    "path": "/api/bkn-backend/v1/knowledge-networks/kn1/object-types",
+    "status": 404,
+    "body": "{\"error\": \"not found\"}",
+    "edition": "community",
+    "expect": null
+  },
+  {
+    "name": "html 404 toolbox on community",
+    "method": "GET",
+    "path": "/api/agent-operator-integration/v1/tool-box",
+    "status": 404,
+    "body": "<html><head><title>404 Not Found</title></head><body>nginx</body></html>",
+    "edition": "community",
+    "expect": {
+      "feature": "Toolboxes and tools",
+      "required": "professional",
+      "current": "community",
+      "message": "Toolboxes and tools require the Professional edition; this platform is Community."
+    }
+  },
+  {
+    "name": "html 502 bkn-project on community",
+    "method": "GET",
+    "path": "/api/bkn-project/v1/projects",
+    "status": 502,
+    "body": "<html><body><h1>502 Bad Gateway</h1></body></html>",
+    "edition": "community",
+    "expect": {
+      "feature": "BKN projects",
+      "required": "professional",
+      "current": "community",
+      "message": "BKN projects require the Professional edition; this platform is Community."
+    }
+  },
+  {
+    "name": "html 503 kb on community",
+    "method": "GET",
+    "path": "/api/kb/v1/knowledge_base/datasets",
+    "status": 503,
+    "body": "<html><body><h1>502 Bad Gateway</h1></body></html>",
+    "edition": "community",
+    "expect": {
+      "feature": "Knowledge bases",
+      "required": "professional",
+      "current": "community",
+      "message": "Knowledge bases require the Professional edition; this platform is Community."
+    }
+  },
+  {
+    "name": "project kb model extraction",
+    "method": "POST",
+    "path": "/api/bkn-project/v1/projects/p1/kb/model-extractions",
+    "status": 404,
+    "body": "<html><head><title>404 Not Found</title></head><body>nginx</body></html>",
+    "edition": "community",
+    "expect": {
+      "feature": "Knowledge bases",
+      "required": "professional",
+      "current": "community",
+      "message": "Knowledge bases require the Professional edition; this platform is Community."
+    }
+  },
+  {
+    "name": "html 504 stays a gateway timeout",
+    "method": "GET",
+    "path": "/api/bkn-project/v1/projects",
+    "status": 504,
+    "body": "<html><body><h1>502 Bad Gateway</h1></body></html>",
+    "edition": "community",
+    "expect": null
+  },
+  {
+    "name": "html 502 on a deployed service is not an edition",
+    "method": "GET",
+    "path": "/api/bkn-backend/v1/knowledge-networks/kn1/action-types",
+    "status": 502,
+    "body": "<html><body><h1>502 Bad Gateway</h1></body></html>",
+    "edition": "community",
+    "expect": null
+  },
+  {
+    "name": "html 404 on professional keeps the gateway error",
+    "method": "GET",
+    "path": "/api/kb/v1/knowledge_base/datasets",
+    "status": 404,
+    "body": "<html><head><title>404 Not Found</title></head><body>nginx</body></html>",
+    "edition": "professional",
+    "expect": null
+  },
+  {
+    "name": "html 502 edition unreadable keeps the gateway error",
+    "method": "GET",
+    "path": "/api/kb/v1/knowledge_base/datasets",
+    "status": 502,
+    "body": "<html><body><h1>502 Bad Gateway</h1></body></html>",
+    "edition": null,
+    "expect": null
+  },
+  {
+    "name": "row-filter on community says enterprise",
+    "method": "GET",
+    "path": "/api/safe/v1/admin/row-filter-policies",
+    "status": 404,
+    "body": "404 page not found",
+    "edition": "community",
+    "expect": {
+      "feature": "Row-filter policies",
+      "required": "enterprise",
+      "current": "community",
+      "message": "Row-filter policies require the Enterprise edition; this platform is Community."
+    }
+  },
+  {
+    "name": "row-filter on professional says enterprise",
+    "method": "PATCH",
+    "path": "/api/safe/v1/admin/row-filter-policies",
+    "status": 404,
+    "body": "404 page not found",
+    "edition": "professional",
+    "expect": {
+      "feature": "Row-filter policies",
+      "required": "enterprise",
+      "current": "professional",
+      "message": "Row-filter policies require the Enterprise edition; this platform is Professional."
+    }
+  },
+  {
+    "name": "row-filter explain on professional",
+    "method": "POST",
+    "path": "/api/safe/v1/admin/row-filter-policies/explain",
+    "status": 404,
+    "body": "404 page not found",
+    "edition": "professional",
+    "expect": {
+      "feature": "Row-filter policies",
+      "required": "enterprise",
+      "current": "professional",
+      "message": "Row-filter policies require the Enterprise edition; this platform is Professional."
+    }
+  },
+  {
+    "name": "row-filter on enterprise keeps 404",
+    "method": "GET",
+    "path": "/api/safe/v1/admin/row-filter-policies",
+    "status": 404,
+    "body": "404 page not found",
+    "edition": "enterprise",
+    "expect": null
+  },
+  {
+    "name": "row-filter on industry keeps 404",
+    "method": "GET",
+    "path": "/api/safe/v1/admin/row-filter-policies",
+    "status": 404,
+    "body": "404 page not found",
+    "edition": "industry",
+    "expect": null
+  },
+  {
+    "name": "row-filter edition unreadable keeps 404",
+    "method": "GET",
+    "path": "/api/safe/v1/admin/row-filter-policies",
+    "status": 404,
+    "body": "404 page not found",
+    "edition": null,
+    "expect": null
+  },
+  {
+    "name": "property grants on professional",
+    "method": "GET",
+    "path": "/api/safe/v1/admin/property-grants",
+    "status": 404,
+    "body": "404 page not found",
+    "edition": "professional",
+    "expect": {
+      "feature": "Property grants",
+      "required": "enterprise",
+      "current": "professional",
+      "message": "Property grants require the Enterprise edition; this platform is Professional."
+    }
+  },
+  {
+    "name": "object grants inventory on community",
+    "method": "GET",
+    "path": "/api/safe/v1/admin/enterprise-object-grants",
+    "status": 404,
+    "body": "404 page not found",
+    "edition": "community",
+    "expect": {
+      "feature": "Object-grant inventory",
+      "required": "enterprise",
+      "current": "community",
+      "message": "Object-grant inventory requires the Enterprise edition; this platform is Community."
+    }
+  },
+  {
+    "name": "row-filter decision endpoint stays unmapped",
+    "method": "POST",
+    "path": "/api/safe/v1/authz/row-filters",
+    "status": 404,
+    "body": "404 page not found",
+    "edition": "community",
+    "expect": null
+  },
+  {
+    "name": "custom role create on community",
+    "method": "POST",
+    "path": "/api/safe/v1/admin/roles",
+    "status": 404,
+    "body": "404 page not found",
+    "edition": "community",
+    "expect": {
+      "feature": "Custom role management",
+      "required": "professional",
+      "current": "community",
+      "message": "Custom role management requires the Professional edition; this platform is Community."
+    }
+  },
+  {
+    "name": "custom role update on community",
+    "method": "PUT",
+    "path": "/api/safe/v1/admin/roles/r1",
+    "status": 404,
+    "body": "404 page not found",
+    "edition": "community",
+    "expect": {
+      "feature": "Custom role management",
+      "required": "professional",
+      "current": "community",
+      "message": "Custom role management requires the Professional edition; this platform is Community."
+    }
+  },
+  {
+    "name": "custom role delete on community",
+    "method": "DELETE",
+    "path": "/api/safe/v1/admin/roles/r1",
+    "status": 404,
+    "body": "404 page not found",
+    "edition": "community",
+    "expect": {
+      "feature": "Custom role management",
+      "required": "professional",
+      "current": "community",
+      "message": "Custom role management requires the Professional edition; this platform is Community."
+    }
+  },
+  {
+    "name": "role permissions grant on community",
+    "method": "POST",
+    "path": "/api/safe/v1/admin/roles/r1/permissions",
+    "status": 404,
+    "body": "404 page not found",
+    "edition": "community",
+    "expect": {
+      "feature": "Role permissions",
+      "required": "professional",
+      "current": "community",
+      "message": "Role permissions require the Professional edition; this platform is Community."
+    }
+  },
+  {
+    "name": "role permissions revoke on community",
+    "method": "DELETE",
+    "path": "/api/safe/v1/admin/roles/r1/permissions",
+    "status": 404,
+    "body": "404 page not found",
+    "edition": "community",
+    "expect": {
+      "feature": "Role permissions",
+      "required": "professional",
+      "current": "community",
+      "message": "Role permissions require the Professional edition; this platform is Community."
+    }
+  },
+  {
+    "name": "role writes on professional keep 404",
+    "method": "POST",
+    "path": "/api/safe/v1/admin/roles",
+    "status": 404,
+    "body": "404 page not found",
+    "edition": "professional",
+    "expect": null
+  },
+  {
+    "name": "role reads are Community routes",
+    "method": "GET",
+    "path": "/api/safe/v1/admin/roles",
+    "status": 404,
+    "body": "404 page not found",
+    "edition": "community",
+    "expect": null
+  },
+  {
+    "name": "role detail read is a Community route",
+    "method": "GET",
+    "path": "/api/safe/v1/admin/roles/r1",
+    "status": 404,
+    "body": "404 page not found",
+    "edition": "community",
+    "expect": null
+  },
+  {
+    "name": "not versioned on community",
+    "method": "GET",
+    "path": "/api/bkn-backend/v1/knowledge-networks/kn1/object-types",
+    "status": 400,
+    "body": "{\"error_code\": \"BknBackend.KNVersion.NotVersioned\", \"description\": \"x\"}",
+    "edition": "community",
+    "expect": {
+      "feature": "Network versions",
+      "required": "professional",
+      "current": "community",
+      "message": "Network versions require the Professional edition; this platform is Community."
+    }
+  },
+  {
+    "name": "not versioned on professional keeps 400",
+    "method": "GET",
+    "path": "/api/bkn-backend/v1/knowledge-networks/kn1/object-types",
+    "status": 400,
+    "body": "{\"error_code\": \"BknBackend.KNVersion.NotVersioned\", \"description\": \"x\"}",
+    "edition": "professional",
+    "expect": null
+  },
+  {
+    "name": "not versioned edition unreadable",
+    "method": "GET",
+    "path": "/api/bkn-backend/v1/knowledge-networks/kn1/object-types",
+    "status": 400,
+    "body": "{\"error_code\": \"BknBackend.KNVersion.NotVersioned\", \"description\": \"x\"}",
+    "edition": null,
+    "expect": null
+  },
+  {
+    "name": "edition restricted on community",
+    "method": "GET",
+    "path": "/api/bkn-backend/v1/knowledge-networks/kn1",
+    "status": 403,
+    "body": "{\"error_code\": \"BknBackend.KNVersion.EditionRestricted\", \"description\": \"x\", \"error_details\": {\"edition\": \"community\"}}",
+    "edition": "community",
+    "expect": {
+      "feature": "Network versions",
+      "required": "professional",
+      "current": "community",
+      "message": "Network versions require the Professional edition; this platform is Community."
+    }
+  },
+  {
+    "name": "edition restricted on professional keeps 403",
+    "method": "GET",
+    "path": "/api/bkn-backend/v1/knowledge-networks/kn1",
+    "status": 403,
+    "body": "{\"error_code\": \"BknBackend.KNVersion.EditionRestricted\", \"description\": \"x\"}",
+    "edition": "professional",
+    "expect": null
+  },
+  {
+    "name": "agent tool refs on community",
+    "method": "POST",
+    "path": "/api/bkn-agent/v1/agents",
+    "status": 403,
+    "body": "{\"code\": \"BknAgent.Edition.ToolRefRequired\", \"description\": \"x\"}",
+    "edition": "community",
+    "expect": {
+      "feature": "Agent tool mounts",
+      "required": "professional",
+      "current": "community",
+      "message": "Agent tool mounts require the Professional edition; this platform is Community."
+    }
+  },
+  {
+    "name": "agent skills on community",
+    "method": "PUT",
+    "path": "/api/bkn-agent/v1/agents/a1",
+    "status": 403,
+    "body": "{\"code\": \"BknAgent.Edition.SkillRequired\"}",
+    "edition": "community",
+    "expect": {
+      "feature": "Agent skill mounts",
+      "required": "professional",
+      "current": "community",
+      "message": "Agent skill mounts require the Professional edition; this platform is Community."
+    }
+  },
+  {
+    "name": "connector entitlement on community",
+    "method": "POST",
+    "path": "/api/vega-backend/v1/catalogs",
+    "status": 403,
+    "body": "{\"error_code\": \"VegaBackend.Connector.EntitlementDenied\", \"description\": \"x\"}",
+    "edition": "community",
+    "expect": {
+      "feature": "Licensed connectors",
+      "required": "professional",
+      "current": "community",
+      "message": "Licensed connectors require the Professional edition or higher; this platform is Community."
+    }
+  },
+  {
+    "name": "connector entitlement on professional keeps 403",
+    "method": "POST",
+    "path": "/api/vega-backend/v1/catalogs",
+    "status": 403,
+    "body": "{\"error_code\": \"VegaBackend.Connector.EntitlementDenied\", \"description\": \"x\"}",
+    "edition": "professional",
+    "expect": null
+  },
+  {
+    "name": "a Public.Forbidden on push stays a 403: the code also covers permission denials",
+    "method": "POST",
+    "path": "/api/bkn-backend/v1/bkns",
+    "status": 403,
+    "body": "{\"error_code\": \"Public.Forbidden\", \"description\": \"x\", \"error_details\": \"dynamic modeling requires a Professional license\"}",
+    "edition": "community",
+    "expect": null
+  },
+  {
+    "name": "dynamic-model refusal on push, professional keeps 403",
+    "method": "POST",
+    "path": "/api/bkn-backend/v1/bkns",
+    "status": 403,
+    "body": "{\"error_code\": \"Public.Forbidden\", \"description\": \"x\"}",
+    "edition": "professional",
+    "expect": null
+  },
+  {
+    "name": "other 403 on push is not an edition",
+    "method": "POST",
+    "path": "/api/bkn-backend/v1/bkns",
+    "status": 403,
+    "body": "{\"error_code\": \"BknBackend.KnowledgeNetwork.Forbidden\", \"description\": \"x\"}",
+    "edition": "community",
+    "expect": null
+  },
+  {
+    "name": "Public.Forbidden elsewhere is not an edition",
+    "method": "GET",
+    "path": "/api/bkn-backend/v1/knowledge-networks/kn1",
+    "status": 403,
+    "body": "{\"error_code\": \"Public.Forbidden\", \"description\": \"x\"}",
+    "edition": "community",
+    "expect": null
+  },
+  {
+    "name": "object metrics 501 on community",
+    "method": "POST",
+    "path": "/api/bkn-backend/v1/knowledge-networks/kn1/object-metrics/m1/data",
+    "status": 501,
+    "body": "{\"error_code\": \"OntologyQuery.Metric.InvalidParameter\", \"description\": \"x\"}",
+    "edition": "community",
+    "expect": {
+      "feature": "Object metrics",
+      "required": "professional",
+      "current": "community",
+      "message": "Object metrics require the Professional edition; this platform is Community."
+    }
+  },
+  {
+    "name": "a 501 on push stays: it also covers versioning and replace import",
+    "method": "POST",
+    "path": "/api/bkn-backend/v1/bkns",
+    "status": 501,
+    "body": "{\"error_code\": \"BknBackend.KnowledgeNetwork.InvalidParameter\", \"description\": \"x\"}",
+    "edition": "community",
+    "expect": null
+  },
+  {
+    "name": "object metrics 501 on professional keeps 501",
+    "method": "POST",
+    "path": "/api/bkn-backend/v1/knowledge-networks/kn1/object-metrics/m1/data",
+    "status": 501,
+    "body": "{\"error_code\": \"OntologyQuery.Metric.InvalidParameter\", \"description\": \"x\"}",
+    "edition": "professional",
+    "expect": null
+  },
+  {
+    "name": "vega api resources 501 on community",
+    "method": "POST",
+    "path": "/api/vega-backend/v1/resources",
+    "status": 501,
+    "body": "{\"error_code\": \"Public.NotImplemented\", \"description\": \"x\"}",
+    "edition": "community",
+    "expect": {
+      "feature": "API resources and logical views",
+      "required": "professional",
+      "current": "community",
+      "message": "API resources and logical views require the Professional edition; this platform is Community."
+    }
+  },
+  {
+    "name": "vega 501 with another code is not an edition",
+    "method": "POST",
+    "path": "/api/vega-backend/v1/resources",
+    "status": 501,
+    "body": "{\"error_code\": \"VegaBackend.Query.MultiCatalogNotSupported\", \"description\": \"x\"}",
+    "edition": "community",
+    "expect": null
+  },
+  {
+    "name": "a 500 is never an edition",
+    "method": "GET",
+    "path": "/api/bkn-backend/v1/knowledge-networks/kn1/action-types",
+    "status": 500,
+    "body": "{\"error\": \"not found\"}",
+    "edition": "community",
+    "expect": null
+  }
+]

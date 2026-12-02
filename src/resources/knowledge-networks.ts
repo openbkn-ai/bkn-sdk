@@ -36,6 +36,7 @@ import {
   updateConceptGroup,
   uploadBkn,
 } from "../api/bkn-backend.js";
+import { platformEdition } from "../api/edition.js";
 import { knEvents, knVersions } from "../api/kn-lifecycle.js";
 
 /** Knowledge-network resource surface (the exported SDK API). */
@@ -105,6 +106,7 @@ import {
   validateSavedObjectMetric,
 } from "../api/object-metrics.js";
 import type { RequestContext } from "../types.js";
+import { describeEditionBoundContent, scanEditionBoundContent } from "../utils/bkn-edition-scan.js";
 import { validateBknDirectory } from "../utils/bkn-validate.js";
 import { isDryRun } from "../utils/dry-run.js";
 import { HttpError, InputError } from "../utils/errors.js";
@@ -343,11 +345,27 @@ export function kn(ctx: RequestContext) {
          * pre-push read refused with 401/403 (the upload still proceeds).
          */
         onIntegrityWarning?: (warning: string) => void;
+        /**
+         * Called once, before upload, when the directory holds action types,
+         * event classes or object metrics and the platform reads as Community,
+         * which refuses them. The upload still proceeds. No request is made
+         * under `--dry-run` or when the directory holds none of them.
+         */
+        onEditionWarning?: (warning: string) => void;
       },
     ) => {
       const validation = validateBknDirectory(dir);
       if (!validation.valid) {
         throw new InputError(`BKN validation failed:\n${validation.errors.join("\n")}`);
+      }
+      if (opts?.onEditionWarning && !isDryRun()) {
+        const content = scanEditionBoundContent(dir);
+        const what = describeEditionBoundContent(content);
+        if (what && (await platformEdition(ctx)) === "community") {
+          opts.onEditionWarning(
+            `this directory holds ${what}, which need the Professional edition; this platform is Community and will refuse them (action types and event classes with HTTP 403, object metrics with HTTP 501). The upload still runs.`,
+          );
+        }
       }
       const branch = opts?.branch ?? "main";
       const importOptions: BknImportOptions = {

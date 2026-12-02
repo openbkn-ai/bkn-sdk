@@ -12,7 +12,7 @@ import { baseUrlForDisplay } from "../utils/base-url.js";
 import { isDryRun } from "../utils/dry-run.js";
 import { HttpError, NonJsonResponseError } from "../utils/errors.js";
 import { stringifyBigIntJSON } from "../utils/json-bigint.js";
-import { explainProfessional404 } from "./edition.js";
+import { explainEditionError } from "./edition.js";
 import { buildHeaders } from "./headers.js";
 import { tlsFetch } from "./tls.js";
 import { ensureCompatible } from "./version-check.js";
@@ -104,7 +104,7 @@ export async function request<T = unknown>(
       // with an HTML 401 — so join them rather than letting either win.
       const gateway = gatewayHint(url, res.status, contentType, text);
       const hints = [gateway, hintFor(ctx, res.status, text, renewal)].filter(Boolean);
-      throw await explainProfessional404(
+      throw await explainEditionError(
         ctx,
         url,
         new HttpError(
@@ -114,6 +114,7 @@ export async function request<T = unknown>(
           hints.join(" ") || undefined,
           gateway !== undefined,
         ),
+        method,
       );
     }
     if (!text) return undefined as T;

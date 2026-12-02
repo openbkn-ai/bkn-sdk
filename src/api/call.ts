@@ -103,7 +103,7 @@ export async function rawCall(
       }),
     );
     const text = await res.text();
-    const hint = await professionalCallHint(ctx, new URL(url).pathname, res.status);
+    const hint = await professionalCallHint(ctx, new URL(url).pathname, res.status, method);
     return {
       status: res.status,
       statusText: res.statusText,

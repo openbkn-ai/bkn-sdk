@@ -113,10 +113,31 @@ export class InputError extends Error {
 export function toExitCode(err: unknown): number {
   if (err instanceof InputError) return 2;
   if (err instanceof HttpError) {
+    // An edition refusal is not an auth failure, whatever status it came with:
+    // signing in again will not help, upgrading the platform will.
+    if (err.name === "EditionRequiredError") return 1;
     if (err.status === 401 || err.status === 403) return 3; // auth
     return 1;
   }
   return 1;
+}
+
+/**
+ * The stable error code of a platform error body, or undefined. Platform
+ * envelopes carry it as `error_code`, Python services as `code`, and the
+ * Trace/OpenAI shapes as `error.code`. Codes, not messages, decide what an
+ * error means: the wording changes with the locale.
+ */
+export function serverErrorCode(body: string): string | undefined {
+  if (!body) return undefined;
+  try {
+    const j = JSON.parse(body) as unknown;
+    if (!isPlainObject(j)) return undefined;
+    const nested = isPlainObject(j.error) ? text(j.error.code) : "";
+    return text(j.error_code) || text(j.code) || nested || undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 /** A short, actionable message for the user. Never leak tokens. */
@@ -126,7 +147,12 @@ export function formatError(err: unknown): string {
   }
   if (err instanceof HttpError) {
     if (err.name === "EditionRequiredError") {
-      return `${err.message} The route is not part of the Community edition (HTTP 404); upgrade to use this command.`;
+      const code = serverErrorCode(err.body);
+      const why =
+        err.status === 404 || err.gateway
+          ? `The platform has no such route (HTTP ${err.status})`
+          : `The platform refused it (HTTP ${err.status}${code ? `, ${code}` : ""})`;
+      return `${err.message} ${why}; upgrade the platform's edition to use this command.`;
     }
     const serverMsg = serverError(err.body);
     if (err.status === 401) {
