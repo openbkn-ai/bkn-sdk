@@ -7,6 +7,7 @@ import { resolveContext } from "./config/resolve.js";
 import { admin } from "./resources/admin.js";
 import { appKeys } from "./resources/app-keys.js";
 import { context } from "./resources/context-loader.js";
+import { knowledgeBase, project } from "./resources/documents.js";
 import { evals } from "./resources/evals.js";
 import { functions } from "./resources/functions.js";
 import { kn } from "./resources/knowledge-networks.js";
@@ -40,6 +41,8 @@ export interface BknClient {
   readonly resource: ReturnType<typeof resources>;
   readonly context: ReturnType<typeof context>;
   readonly models: ReturnType<typeof models>;
+  readonly project: ReturnType<typeof project>;
+  readonly knowledgeBase: ReturnType<typeof knowledgeBase>;
   readonly evals: ReturnType<typeof evals>;
   readonly functions: ReturnType<typeof functions>;
   readonly mcp: ReturnType<typeof mcp>;
@@ -99,6 +102,8 @@ function clientForContext(ctx: RequestContext): BknClient {
     models: models(ctx),
     functions: functions(ctx),
     evals: evals(ctx),
+    project: project(ctx),
+    knowledgeBase: knowledgeBase(ctx),
     mcp: mcp(ctx),
     skills: skills(ctx),
     toolboxes: toolboxes(ctx),

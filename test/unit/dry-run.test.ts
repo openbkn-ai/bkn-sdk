@@ -354,28 +354,49 @@ describe("--dry-run preview", () => {
   it("redacts Eval run and task credentials in a participant RPC preview", () => {
     const req = preview({
       method: "POST",
-      url: "https://x/api/bkn-backend/v1/eval-mcp/call",
+      url: "https://x/api/bkn-backend/v1/eval/mcp/",
       body: JSON.stringify({
-        name: "bkn_eval_submit_result",
-        arguments: {
-          run_id: "run-1",
-          run_token: "private-eval-run-token",
-          task_token: "private-eval-task-token",
-          answer: "Business answer",
-          structured_output: { leadtime_days: 14 },
+        jsonrpc: "2.0",
+        id: 1,
+        method: "tools/call",
+        params: {
+          name: "bkn_eval_submit_result",
+          arguments: {
+            run_id: "run-1",
+            run_token: "private-eval-run-token",
+            task_token: "private-eval-task-token",
+            answer: "Business answer",
+            structured_output: { leadtime_days: 14 },
+          },
         },
       }),
     });
-    expect(req.body).toEqual({
-      name: "bkn_eval_submit_result",
-      arguments: {
-        run_id: "run-1",
-        run_token: "<redacted>",
-        task_token: "<redacted>",
-        answer: "Business answer",
-        structured_output: { leadtime_days: 14 },
+    expect(req.body).toMatchObject({
+      params: {
+        arguments: {
+          run_token: "<redacted>",
+          task_token: "<redacted>",
+          answer: "Business answer",
+        },
       },
     });
     expect(JSON.stringify(req)).not.toContain("private-eval");
+  });
+
+  it("redacts Eval OAuth credentials carried in management requests", () => {
+    const base = "https://x/api/bkn-backend/v1/knowledge-networks/kn/evals";
+    const oauth = { code: "mock-oauth-code", state: "mock-oauth-state" };
+    const start = preview({
+      method: "POST",
+      url: `${base}/runs/multi`,
+      body: { authorization: oauth },
+    });
+    const complete = preview({
+      method: "POST",
+      url: `${base}/run-plans/p/authorization/complete`,
+      body: oauth,
+    });
+    expect(start.body).toEqual({ authorization: "<redacted>" });
+    expect(complete.body).toEqual({ code: "<redacted>", state: "<redacted>" });
   });
 });

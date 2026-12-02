@@ -361,3 +361,11 @@ export type {
   HTTPOperationDefinition,
   JSONSchema,
 } from "./api/api-definition.js";
+
+export { knowledgeBase, project } from "./resources/documents.js";
+export type {
+  ConceptCoverage,
+  KnowledgeBaseResponse,
+  ProjectModelExtraction,
+} from "./resources/documents.js";
+export type { ActionTypeList, KnReadOptions } from "./api/knowledge-networks.js";

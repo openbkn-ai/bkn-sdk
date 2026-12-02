@@ -231,6 +231,14 @@ BKN SDK 是 OpenBKN 项目的一部分，采用 **Apache License, Version 2.0**�
 
 `client.evals.participant` 提供 `listSuites`、`startRun`、`nextCase`、`submitResult`、
 `getProgress` 五个外部参评调用；参评端不读取管理定义或标准答案，也不自行判分。
-通过既有知识网络 MCP 调用时，使用其发现的同名 `bkn_eval_*` 工具即可。
+外部参评使用独立的 Eval MCP 入口 `/api/bkn-backend/v1/eval/mcp/`，业务工具仍通过知识网络 MCP 调用。
 这与 Trace 的 `evalSetBuild` 样本整理功能相互独立。完整流程见
 [Eval 接入说明](docs/product-specs/eval.md)。
+
+
+## 知识网络版本、事件与文档
+
+`bkn.kn.versions(knId)` 读取版本状态、发布或重置草稿。`bkn.kn.draft(knId)` 提供显式草稿写入，更新和删除需携带定义修订号。
+列表和详情可用 `knVersion` 读取草稿或历史版本，事件与规则检查通过 `bkn.kn.events(knId)` 访问。
+`bkn.project.modelExtractions(projectId)` 支持项目负责人读取覆盖决议与管理抽取任务。
+`bkn.knowledgeBase` 可列出知识库、文档、连接及来源。

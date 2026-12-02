@@ -6,7 +6,7 @@ import { EVAL_OPERATIONS } from "../../src/api/eval-operations.js";
 import { createClient } from "../../src/client.js";
 import { evals } from "../../src/resources/evals.js";
 import type { RequestContext } from "../../src/types.js";
-import { HttpError, InputError } from "../../src/utils/errors.js";
+import { HttpError, InputError, ToolError } from "../../src/utils/errors.js";
 import { verifiedContext } from "../setup/verified-context.js";
 
 const ctx = verifiedContext<RequestContext>({
@@ -57,7 +57,7 @@ describe("quality Eval management", () => {
     const client = createClient({ baseUrl: "https://example.test", token: "test-bearer" });
     expect(client.evals.forNetwork).toBeTypeOf("function");
     expect(client.trace.evalSetBuild).toBeTypeOf("function");
-    expect(Object.keys(EVAL_OPERATIONS)).toHaveLength(48);
+    expect(Object.keys(EVAL_OPERATIONS)).toHaveLength(52);
   });
   it("encodes identifiers and query strings while preserving integer observations", async () => {
     const fetch = vi.fn().mockResolvedValue(
@@ -157,9 +157,16 @@ describe("quality Eval management", () => {
   });
 });
 
+function mockParticipant(payload: unknown, status = 200) {
+  return mockResponse(
+    status === 200 ? { jsonrpc: "2.0", id: 1, result: { structuredContent: payload } } : payload,
+    status,
+  );
+}
+
 describe("external participant protocol", () => {
   it("discovers suites and preserves page/limit", async () => {
-    const fetch = mockResponse({
+    const fetch = mockParticipant({
       entries: [
         { suite_id: "s", name: "Supply", version: 3, case_count: 2, members_sha256: "sha" },
       ],
@@ -168,12 +175,17 @@ describe("external participant protocol", () => {
     });
     await evals(ctx).participant.listSuites("kn", { query: "Supply", page: 2, limit: 10 });
     expect(JSON.parse(captured(fetch)[1].body)).toEqual({
-      name: "bkn_eval_list_suites",
-      arguments: { kn_id: "kn", query: "Supply", page: 2, limit: 10 },
+      jsonrpc: "2.0",
+      id: 1,
+      method: "tools/call",
+      params: {
+        name: "bkn_eval_list_suites",
+        arguments: { kn_id: "kn", query: "Supply", page: 2, limit: 10 },
+      },
     });
   });
   it("requires a run credential on start and retains the supplied idempotency key", async () => {
-    const fetch = mockResponse({ ...view, run_token: runToken });
+    const fetch = mockParticipant({ ...view, run_token: runToken });
     const input = {
       suite_id: "s1",
       version: 2,
@@ -182,7 +194,7 @@ describe("external participant protocol", () => {
     };
     const result = await evals(ctx).participant.startRun("kn", input);
     expect(result.run_token).toBe(runToken);
-    expect(JSON.parse(captured(fetch)[1].body)).toEqual({
+    expect(JSON.parse(captured(fetch)[1].body).params).toEqual({
       name: "bkn_eval_start_run",
       arguments: { ...input, kn_id: "kn" },
     });
@@ -190,24 +202,24 @@ describe("external participant protocol", () => {
       redirect: "manual",
       headers: expect.objectContaining({ authorization: "Bearer test-bearer" }),
     });
-    mockResponse(view);
+    mockParticipant(view);
     await expect(evals(ctx).participant.startRun("kn", input)).rejects.toThrow();
   });
   it("claims platform context and supports done without task fields", async () => {
-    mockResponse(task);
+    mockParticipant(task);
     await expect(evals(ctx).participant.nextCase("kn", runInput)).resolves.toMatchObject({
       bkn_context: { interaction_id: "int-1" },
     });
-    mockResponse({ run_id: "run-1", done: true });
+    mockParticipant({ run_id: "run-1", done: true });
     await expect(evals(ctx).participant.nextCase("kn", runInput)).resolves.toEqual({
       run_id: "run-1",
       done: true,
     });
-    mockResponse({ run_id: "run-1", done: false });
+    mockParticipant({ run_id: "run-1", done: false });
     await expect(evals(ctx).participant.nextCase("kn", runInput)).rejects.toThrow();
   });
   it("submits only business output, preserving large integers and task credentials", async () => {
-    const fetch = mockResponse(view);
+    const fetch = mockParticipant(view);
     await evals(ctx).participant.submitResult("kn", {
       ...runInput,
       case_run_id: "cr-1",
@@ -215,24 +227,22 @@ describe("external participant protocol", () => {
       answer: "Found it",
       structured_output: { id: 9007199254740993n },
     });
-    expect(captured(fetch)[0].toString()).toBe(
-      "https://example.test/api/bkn-backend/v1/eval-mcp/call",
-    );
+    expect(captured(fetch)[0].toString()).toBe("https://example.test/api/bkn-backend/v1/eval/mcp/");
     expect(captured(fetch)[1].body).toContain('"id":9007199254740993');
-    expect(JSON.parse(captured(fetch)[1].body)).toMatchObject({
+    expect(JSON.parse(captured(fetch)[1].body).params).toMatchObject({
       name: "bkn_eval_submit_result",
       arguments: { task_token: task.task_token },
     });
   });
   it("reads aggregate progress without requiring another run token in the response", async () => {
-    const fetch = mockResponse({ ...view, completed_cases: 1 });
+    const fetch = mockParticipant({ ...view, completed_cases: 1 });
     await expect(evals(ctx).participant.getProgress("kn", runInput)).resolves.toMatchObject({
       completed_cases: 1,
     });
-    expect(JSON.parse(captured(fetch)[1].body).name).toBe("bkn_eval_get_progress");
+    expect(JSON.parse(captured(fetch)[1].body).params.name).toBe("bkn_eval_get_progress");
   });
   it("rejects missing credentials, oversized UTF-8 answers and client self-grading", async () => {
-    const fetch = mockResponse(view);
+    const fetch = mockParticipant(view);
     const valid = {
       ...runInput,
       case_run_id: "cr",
@@ -259,15 +269,33 @@ describe("external participant protocol", () => {
   });
   it("propagates permission and conflict errors without retrying or switching APIs", async () => {
     for (const status of [403, 409]) {
-      const fetch = mockResponse({ code: "EVAL_TASK_CONFLICT" }, status);
+      const fetch = mockParticipant({ code: "EVAL_TASK_CONFLICT" }, status);
       await expect(evals(ctx).participant.getProgress("kn", runInput)).rejects.toBeInstanceOf(
         HttpError,
       );
       expect(fetch).toHaveBeenCalledTimes(1);
     }
   });
+  it("preserves the tool error code from a successful MCP exchange", async () => {
+    mockResponse({
+      jsonrpc: "2.0",
+      id: 1,
+      result: {
+        isError: true,
+        content: [
+          { type: "text", text: '{"error_code":"EVAL_TASK_CONFLICT","message":"Task conflict"}' },
+        ],
+      },
+    });
+    const failure = evals(ctx).participant.getProgress("kn", runInput);
+    await expect(failure).rejects.toBeInstanceOf(ToolError);
+    await expect(failure).rejects.toMatchObject({
+      code: "EVAL_TASK_CONFLICT",
+      message: "Task conflict",
+    });
+  });
   it("honors cancellation before issuing a request", async () => {
-    const fetch = mockResponse(view);
+    const fetch = mockParticipant(view);
     const controller = new AbortController();
     controller.abort();
     await expect(
@@ -291,7 +319,7 @@ describe("external participant protocol", () => {
       limit: 20,
       total: 1,
     };
-    mockResponse(suites);
+    mockParticipant(suites);
     await expect(evals(ctx).participant.listSuites("kn")).resolves.toEqual(suites);
     const started = {
       ...view,
@@ -299,7 +327,7 @@ describe("external participant protocol", () => {
       agent: { ...view.agent, provider: "declared" },
       updated_at: "2026-11-09T09:00:00Z",
     };
-    mockResponse(started);
+    mockParticipant(started);
     await expect(
       evals(ctx).participant.startRun("kn", {
         suite_id: "s",
@@ -309,10 +337,10 @@ describe("external participant protocol", () => {
       }),
     ).resolves.toEqual(started);
     const extendedTask = { ...task, result_schema: { type: "object" } };
-    mockResponse(extendedTask);
+    mockParticipant(extendedTask);
     await expect(evals(ctx).participant.nextCase("kn", runInput)).resolves.toEqual(extendedTask);
     const submitted = { ...view, evidence_status: "complete" };
-    mockResponse(submitted);
+    mockParticipant(submitted);
     await expect(
       evals(ctx).participant.submitResult("kn", {
         ...runInput,
@@ -322,10 +350,10 @@ describe("external participant protocol", () => {
         structured_output: {},
       }),
     ).resolves.toEqual(submitted);
-    mockResponse(submitted);
+    mockParticipant(submitted);
     await expect(evals(ctx).participant.getProgress("kn", runInput)).resolves.toEqual(submitted);
     const done = { run_id: "run-1", done: true, instructions: "Finished" };
-    mockResponse(done);
+    mockParticipant(done);
     await expect(evals(ctx).participant.nextCase("kn", runInput)).resolves.toEqual(done);
   });
 });

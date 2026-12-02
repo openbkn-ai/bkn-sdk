@@ -32,7 +32,7 @@ Lists are paged by the server; there is no implicit read-all or write retry.
 Weekly schedules use Monday=1 through Sunday=7. Monthly days beyond the end
 of a month execute on its last day.
 
-The 48 operations cover overview/scope, Cases and assets, Suite versions,
+The 52 operations cover overview/scope, Cases and assets, Suite versions,
 rule configuration/application, trial/preflight,
 Run creation/cancellation/search, frozen definitions and results, revisions,
 historical/agent comparison and schedules. Dynamic management
@@ -40,9 +40,11 @@ responses are `unknown`, not claimed to be fully typed business schemas. Error
 responses use the SDK's shared `HttpError` contract. Integer observations preserve
 precision. Successful 204 deletes return `undefined`. Argument validation failures
 reject the returned Promise, so `.catch()` and `Promise.allSettled()` work
-consistently across management and participant methods. The two plan OAuth operations
-(`beginEvalRunPlanAuthorization` and `completeEvalRunPlanAuthorization`) belong
-to the Studio browser authorization flow and are outside this catalogue.
+consistently across management and participant methods. Start user authorization with
+`beginEvalRunAuthorization` or `beginEvalRunPlanManualAuthorization` and send the
+returned OAuth code and state with the same run request. For recurring plans,
+use `beginEvalRunPlanAuthorization` and `completeEvalRunPlanAuthorization`. The
+caller still owns its registered OAuth callback.
 
 All Eval business calls require a valid human user who is the network creator
 (with network view permission) or holds all network permissions: `view_detail`,
@@ -53,9 +55,10 @@ gold is not a blinded participant; keep management calls outside the answer loop
 
 ## External participants
 
-The same existing knowledge-network MCP advertises five `bkn_eval_*` tools when
-the provider is enabled. Interactive agents can call those discovered tools using
-the existing MCP CLI. Node applications can use the authenticated provider adapter:
+The separate Eval MCP endpoint `/api/bkn-backend/v1/eval/mcp/` advertises the five
+`bkn_eval_*` tools. Connect to it using Streamable HTTP. Use knowledge-network MCP
+separately for business tools, with the case context given by Eval. Node applications
+can use the authenticated participant adapter:
 
 ```ts
 const participant = bkn.evals.participant;

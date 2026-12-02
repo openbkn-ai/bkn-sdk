@@ -36,6 +36,7 @@ import {
   updateConceptGroup,
   uploadBkn,
 } from "../api/bkn-backend.js";
+import { knEvents, knVersions } from "../api/kn-lifecycle.js";
 
 /** Knowledge-network resource surface (the exported SDK API). */
 import {
@@ -45,6 +46,7 @@ import {
   type CreateKnOptions,
   type DeleteSchemaItemOptions,
   type GetKnOptions,
+  type KnReadOptions,
   type ListActionTypesOptions,
   type ListKnOptions,
   type ListObjectTypesOptions,
@@ -63,6 +65,7 @@ import {
   getActionLog,
   getKnowledgeNetwork,
   getSchemaItem,
+  knDraft,
   listActionLogs,
   listActionTypes,
   listKnowledgeNetworks,
@@ -170,6 +173,9 @@ async function listObjectTypesWithDetails(
 
 export function kn(ctx: RequestContext) {
   return {
+    draft: (knId: string) => knDraft(ctx, knId),
+    versions: (knId: string) => knVersions(ctx, knId),
+    events: (knId: string) => knEvents(ctx, knId),
     list: (opts?: ListKnOptions) => listKnowledgeNetworks(ctx, opts),
     get: (knId: string, opts?: GetKnOptions) => getKnowledgeNetwork(ctx, knId, opts),
     search: (knId: string, query: string, opts?: SearchInstanceOptions) =>
@@ -243,7 +249,7 @@ export function kn(ctx: RequestContext) {
     objectTypes: (knId: string, opts?: ListObjectTypesOptions) => listObjectTypes(ctx, knId, opts),
     objectTypeQuery: (knId: string, otId: string, body: unknown, opts?: ObjectQueryOptions) =>
       queryObjectTypeInstances(ctx, knId, otId, body, opts),
-    objectTypeGet: (knId: string, id: string | string[], opts?: BranchOptions) =>
+    objectTypeGet: (knId: string, id: string | string[], opts?: KnReadOptions) =>
       getSchemaItem(ctx, knId, "object-types", id, opts),
     objectTypeCreate: (knId: string, body: unknown, opts?: ImportWriteOptions) =>
       createSchemaItem(ctx, knId, "object-types", body, opts),
@@ -253,7 +259,7 @@ export function kn(ctx: RequestContext) {
       deleteSchemaItem(ctx, knId, "object-types", id, opts),
     relationTypes: (knId: string, opts?: ListRelationTypesOptions) =>
       listRelationTypes(ctx, knId, opts),
-    relationTypeGet: (knId: string, id: string | string[], opts?: BranchOptions) =>
+    relationTypeGet: (knId: string, id: string | string[], opts?: KnReadOptions) =>
       getSchemaItem(ctx, knId, "relation-types", id, opts),
     relationTypeCreate: (knId: string, body: unknown, opts?: ImportWriteOptions) =>
       createSchemaItem(ctx, knId, "relation-types", body, opts),
@@ -266,7 +272,7 @@ export function kn(ctx: RequestContext) {
       queryActionType(ctx, knId, atId, body, opts),
     actionTypeExecute: (knId: string, atId: string, body: unknown, opts?: { branch?: string }) =>
       executeActionType(ctx, knId, atId, body, opts),
-    actionTypeGet: (knId: string, id: string | string[], opts?: BranchOptions) =>
+    actionTypeGet: (knId: string, id: string | string[], opts?: KnReadOptions) =>
       getSchemaItem(ctx, knId, "action-types", id, opts),
     conceptGroups: (knId: string, opts?: ConceptGroupListOptions) =>
       listConceptGroups(ctx, knId, opts),

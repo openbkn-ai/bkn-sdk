@@ -54,12 +54,30 @@ export function listKnowledgeNetworks(
   });
 }
 
-export interface GetKnOptions {
+export interface KnReadOptions extends BranchOptions {
+  knVersion?: "running" | "draft" | number;
+  draftRevision?: number | bigint;
+}
+
+function versionReadQuery(opts: KnReadOptions, legacyBranch?: string) {
+  if (opts.knVersion !== undefined && opts.branch) {
+    throw new InputError("knVersion and branch cannot be combined.");
+  }
+  if (opts.draftRevision !== undefined && opts.knVersion !== "draft") {
+    throw new InputError("draftRevision requires knVersion set to draft.");
+  }
+  return {
+    branch: opts.knVersion === undefined ? (opts.branch ?? legacyBranch) : undefined,
+    kn_version: opts.knVersion,
+    draft_revision: opts.draftRevision?.toString(),
+  };
+}
+
+export interface GetKnOptions extends KnReadOptions {
   /** Return the full export payload. */
   exportMode?: boolean;
   /** Include statistics in the response. */
   stats?: boolean;
-  branch?: string;
   /** `full` (default) returns complete definitions; `summary` only concept ids and names. */
   detailLevel?: "full" | "summary";
 }
@@ -73,7 +91,7 @@ export function getKnowledgeNetwork(
     query: {
       mode: opts.exportMode ? "export" : undefined,
       include_statistics: opts.stats ? "true" : undefined,
-      branch: opts.branch || undefined,
+      ...versionReadQuery(opts),
       detail_level: opts.detailLevel || undefined,
     },
   });
@@ -439,8 +457,7 @@ export function getActionExecution(
 }
 
 /** Filters every bkn-backend schema list takes. */
-export interface ListSchemaOptions {
-  branch?: string;
+export interface ListSchemaOptions extends KnReadOptions {
   /** -1 = all (the SDK default; the backend's own default is 10). */
   limit?: number;
   offset?: number;
@@ -453,8 +470,10 @@ export interface ListSchemaOptions {
   direction?: "asc" | "desc";
 }
 
-/** The server's object-type list reads only the shared filters, so it adds none. */
-export type ListObjectTypesOptions = ListSchemaOptions;
+export interface ListObjectTypesOptions extends ListSchemaOptions {
+  kind?: "event";
+  excludeKind?: "event";
+}
 
 export interface ListRelationTypesOptions extends ListSchemaOptions {
   sourceObjectTypeId?: string;
@@ -464,7 +483,9 @@ export interface ListRelationTypesOptions extends ListSchemaOptions {
 }
 
 export interface ListActionTypesOptions extends ListSchemaOptions {
-  operationKind?: "object" | "relation" | "tool";
+  operationKind?: "object" | "relation" | "tool" | "event";
+  excludeOperationKind?: ListActionTypesOptions["operationKind"];
+  eventClass?: string;
   relationOperation?: "create" | "delete";
   /** Action category: `add` | `modify` | `delete`. */
   actionType?: string;
@@ -474,7 +495,7 @@ export interface ListActionTypesOptions extends ListSchemaOptions {
 
 function schemaListQuery(opts: ListSchemaOptions) {
   return {
-    branch: opts.branch ?? "main",
+    ...versionReadQuery(opts, "main"),
     limit: String(opts.limit ?? -1),
     offset: opts.offset,
     name_pattern: opts.namePattern || undefined,
@@ -490,7 +511,7 @@ export function listObjectTypes(
   opts: ListObjectTypesOptions = {},
 ): Promise<unknown> {
   return request(ctx, `${ONTOLOGY_BASE}/${encodeURIComponent(knId)}/object-types`, {
-    query: schemaListQuery(opts),
+    query: { ...schemaListQuery(opts), kind: opts.kind, exclude_kind: opts.excludeKind },
   });
 }
 
@@ -526,17 +547,24 @@ export function listRelationTypes(
   });
 }
 
+export interface ActionTypeList {
+  entries: Array<{ id: string; [key: string]: unknown }>;
+  total_count?: number;
+}
+
 export function listActionTypes(
   ctx: RequestContext,
   knId: string,
   opts: ListActionTypesOptions = {},
-): Promise<unknown> {
+): Promise<ActionTypeList> {
   return request(ctx, `${ONTOLOGY_BASE}/${encodeURIComponent(knId)}/action-types`, {
     responseParser: parseBigIntJSON,
     query: {
       ...schemaListQuery(opts),
       action_type: opts.actionType || undefined,
       operation_kind: opts.operationKind,
+      exclude_operation_kind: opts.excludeOperationKind,
+      event_class: opts.eventClass,
       relation_operation: opts.relationOperation,
       object_type_id: opts.objectTypeId || undefined,
     },
@@ -563,10 +591,10 @@ export function getSchemaItem(
   knId: string,
   kind: SchemaKind,
   id: string | string[],
-  opts: BranchOptions = {},
+  opts: KnReadOptions = {},
 ): Promise<unknown> {
   return request(ctx, `${ONTOLOGY_BASE}/${encodeURIComponent(knId)}/${kind}/${idSegment(id)}`, {
-    query: { branch: opts.branch || undefined },
+    query: versionReadQuery(opts),
     responseParser: parseBigIntJSON,
   });
 }
@@ -612,6 +640,37 @@ export function updateSchemaItem(
       body,
     },
   );
+}
+
+/** Draft operations leave the published network untouched and require a revision guard on edits. */
+export function knDraft(ctx: RequestContext, knId: string) {
+  const path = (id: string) => {
+    if (!id.trim() || id === "." || id === "..")
+      throw new InputError("A valid identifier is required.");
+    return encodeURIComponent(id);
+  };
+  const base = `${ONTOLOGY_BASE}/${path(knId)}`;
+  const query = { branch: "draft" };
+  const match = (revision: string | number | bigint) => {
+    if (String(revision).trim() === "") throw new InputError("A definition revision is required.");
+    return { "If-Match": String(revision) };
+  };
+  return {
+    create: (kind: SchemaKind, body: unknown) => createSchemaItem(ctx, knId, kind, body, query),
+    replace: (kind: SchemaKind, id: string, body: unknown, revision: string | number | bigint) =>
+      request(ctx, `${base}/${kind}/${path(id)}`, {
+        method: "PUT",
+        query,
+        body,
+        headers: match(revision),
+      }),
+    remove: (kind: SchemaKind, id: string, revision: string | number | bigint) =>
+      request(ctx, `${base}/${kind}/${path(id)}`, {
+        method: "DELETE",
+        query,
+        headers: match(revision),
+      }),
+  };
 }
 
 export interface DeleteSchemaItemOptions {
