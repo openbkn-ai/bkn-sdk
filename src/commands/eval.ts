@@ -58,7 +58,7 @@ function bodyCommand<Operation extends BodyOperation>(
 
 export function evalCommand(): Command {
   const command = new Command("eval").description(
-    "Evaluate knowledge-network resources with rules and Suites",
+    "Evaluate knowledge-network resources with rules and Suites (Professional)",
   );
   const kinds = [
     "objectType",
@@ -200,7 +200,10 @@ export function evalCommand(): Command {
   });
   guide(
     command,
-    `WORKFLOW
+    `EDITION
+  Eval needs the Professional edition or above; Community platforms refuse it.
+
+  WORKFLOW
   Check capabilities, then list resources and rules. Preview selected resources
   with preview-rules before saving cases with save-rules. Create a Suite from
   those case IDs, then use preview-run on the returned Suite ID and version.

@@ -310,13 +310,20 @@ export function bknCommand(): Command {
     ["action-type", "actionTypes", null],
   ];
   for (const [name, listMethod, crud] of schemaGroups) {
-    const g = bkn.command(name).description(`${name} list/get/...`);
+    const g = bkn
+      .command(name)
+      .description(`${name} list/get/...${name === "action-type" ? " (Professional)" : ""}`);
     const listCommand = g
       .command("list <kn-id>")
       .description(`List ${name}s`)
       .option("--branch <b>", "branch (default: main)")
-      .option("--kn-version <version>", "running, draft, or a published version number")
-      .option("--draft-revision <n>", "expected draft revision", (value: string) => BigInt(value))
+      .option(
+        "--kn-version <version>",
+        "running, draft, or a published version number (published versions: Professional)",
+      )
+      .option("--draft-revision <n>", "expected draft revision (Professional)", (value: string) =>
+        BigInt(value),
+      )
       .option("--name-pattern <s>", "fuzzy name filter")
       .option("--tag <s>", "exact tag filter")
       .action(async (knId: string, opts, cmd: Command) => {
@@ -648,7 +655,7 @@ Restart from the first page if pagination began with the old implicit mode.
 
   const actionLog = bkn
     .command("action-log")
-    .description("Action logs — list/get/cancel; list pages with --search-after");
+    .description("Action logs — list/get/cancel; list pages with --search-after (Professional)");
   actionLog
     .command("list <kn-id>")
     .description("List action logs")
@@ -748,7 +755,7 @@ Restart from the first page if pagination began with the old implicit mode.
 
   bkn
     .command("action-execution <kn-id> <execution-id>")
-    .description("Get action execution status")
+    .description("Get action execution status (Professional)")
     .action(async (knId: string, execId: string, _opts, cmd: Command) => {
       printJson(await clientFrom(cmd).kn.actionExecution(knId, execId), outputOptions(cmd));
     });
@@ -866,7 +873,9 @@ Restart from the first page if pagination began with the old implicit mode.
       );
     });
 
-  const sched = bkn.command("action-schedule").description("Action schedules — list/get");
+  const sched = bkn
+    .command("action-schedule")
+    .description("Action schedules — list/get (Professional)");
   sched
     .command("list <kn-id>")
     .description("List action schedules (all of them unless --limit is given)")
@@ -967,7 +976,9 @@ Restart from the first page if pagination began with the old implicit mode.
 
   const capability = bkn
     .command("capability")
-    .description("Skills, tool box tools and MCP tools bound to a network — list/attach/detach");
+    .description(
+      "Skills, tool box tools and MCP tools bound to a network — list/attach/detach (Professional)",
+    );
   capability
     .command("list <kn-id>")
     .description("List what the network has bound → {entries, boxes, total_count, …}")
@@ -1205,7 +1216,7 @@ should be able to account for.
 
   const version = bkn
     .command("version")
-    .description("Read, publish and manage knowledge-network versions");
+    .description("Read, publish and manage knowledge-network versions (Professional)");
   for (const [verb, help] of [
     ["state", "Read versioning and draft revision"],
     ["list", "List published versions"],
@@ -1250,7 +1261,9 @@ should be able to account for.
         printJson(result, outputOptions(cmd));
       });
   }
-  const events = bkn.command("event").description("Read network events and rule checks");
+  const events = bkn
+    .command("event")
+    .description("Read network events and rule checks (Professional)");
   events
     .command("list <kn-id>")
     .description("List event instances")
@@ -1389,7 +1402,7 @@ CREATING FROM DATA
 function registerObjectMetricCommands(bkn: Command): Command {
   const metric = bkn
     .command("object-metric")
-    .description("Versioned object metrics — author, publish, query");
+    .description("Versioned object metrics — author, publish, query (Professional)");
   const branch = (command: Command) =>
     command.option("--branch <b>", "knowledge network branch (default: main)");
   const body = (command: Command) =>

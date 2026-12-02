@@ -72,7 +72,9 @@ export function globalParameterOption(raw: string | undefined): GlobalParameter 
 }
 
 export function toolboxCommand(): Command {
-  const cmd = new Command("toolbox").description("Toolboxes: group tools into one publishable box");
+  const cmd = new Command("toolbox").description(
+    "Toolboxes: group tools into one publishable box (Professional)",
+  );
 
   cmd
     .command("list")
@@ -183,7 +185,7 @@ export function toolboxCommand(): Command {
 
   cmd
     .command("export <box-id>")
-    .description("Export a toolbox config to a local .adp file")
+    .description("Export a toolbox config to a local .adp file (Professional)")
     .requiredOption("-o, --out <file>", "output .adp path")
     .option("--type <t>", "impex type: toolbox | mcp", oneOf("--type", IMPEX_TYPES), "toolbox")
     .action(async (boxId: string, opts, cmd: Command) => {
@@ -194,7 +196,7 @@ export function toolboxCommand(): Command {
     });
   cmd
     .command("import <file>")
-    .description("Import a toolbox config from a local .adp file")
+    .description("Import a toolbox config from a local .adp file (Professional)")
     .option("--type <t>", "impex type: toolbox | mcp", oneOf("--type", IMPEX_TYPES), "toolbox")
     .option(
       "--mode <m>",
@@ -215,7 +217,11 @@ export function toolboxCommand(): Command {
 
   guide(
     cmd,
-    `TWO KINDS OF BOX
+    `EDITION
+  Execution Factory (toolbox, tool, function, api) needs the Professional edition or above;
+  Community platforms refuse these commands.
+
+  TWO KINDS OF BOX
   --type openapi   its tools proxy to --service-url; they come from a spec
   --type function  its tools are platform functions, no service URL to give
 
@@ -273,8 +279,8 @@ function buildToolCommand(config: ToolCommandOptions): Command {
     kind === "function" ? "Function Tools" : kind === "openapi" ? "OpenAPI Tools" : "Tools";
   const cmd = new Command(config.name).description(
     kind
-      ? `${kindName} in a toolbox: add one, enable it, and call it`
-      : "Advanced tools in a box: add one from code or a spec, enable it, call it",
+      ? `${kindName} in a toolbox: add one, enable it, and call it (Professional)`
+      : "Advanced tools in a box: add one from code or a spec, enable it, call it (Professional)",
   );
 
   cmd
@@ -573,7 +579,10 @@ function buildToolCommand(config: ToolCommandOptions): Command {
   if (kind) {
     guide(
       cmd,
-      `WHAT THIS GROUP MANAGES
+      `EDITION
+  Professional or above; Community platforms refuse this group.
+
+  WHAT THIS GROUP MANAGES
   ${kind === "function" ? "Function Tools keep Python handler code in a Toolbox." : "OpenAPI Tools keep operations imported from a JSON or YAML specification."}
   \`--toolbox\` is always the container id; create it with \`toolbox create\`.
 

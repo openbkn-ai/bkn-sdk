@@ -1111,10 +1111,15 @@ export function vegaCommand(): Command {
     });
   resource
     .command("create")
-    .description("Create a dataset, logical-view, or read-only API resource")
+    .description(
+      "Create a dataset, logical-view, or read-only API resource (logical-view and API: Professional)",
+    )
     .requiredOption("--catalog-id <id>", "catalog id")
     .requiredOption("--name <s>", "resource name")
-    .requiredOption("--category <category>", "resource category: dataset | logical_view | api")
+    .requiredOption(
+      "--category <category>",
+      "resource category: dataset | logical_view | api (logical_view and api: Professional)",
+    )
     .option("--logical-type <type>", "logical view type: derived")
     .option("--api-definition <json>", "complete API HTTP operation definition")
     .option(

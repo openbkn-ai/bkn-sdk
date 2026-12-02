@@ -83,7 +83,7 @@ export function redactMcpOutput(value: unknown): unknown {
 
 export function mcpCommand(): Command {
   const cmd = new Command("mcp").description(
-    "Registered MCP Servers: inspect their configuration and discover their tools",
+    "Registered MCP Servers: inspect their configuration and discover their tools (Professional)",
   );
 
   cmd
@@ -164,7 +164,10 @@ export function mcpCommand(): Command {
   groupChildren(cmd, { READ: ["list", "get", "tools"] });
   guide(
     cmd,
-    `WHAT THIS READS
+    `EDITION
+  Professional or above; Community platforms refuse this group.
+
+  WHAT THIS READS
   These are registered MCP Servers in the execution factory, not Context Loader's
   agent-facing MCP retrieval interface. \`mcp get\` includes the platform connection
   addresses; \`mcp tools\` only discovers the remote tool schemas and does not call one.

@@ -293,7 +293,7 @@ See [Eval workflow](docs/product-specs/eval.md) for external participants. The f
 participant methods never fetch gold or invoke a local autonomous runner.
 
 
-### Network versions, events and documents
+### Network versions, events and documents (Professional and above)
 
 Use `bkn.kn.versions(knId)` to read versioning state, publish or reset a draft.
 Use `knVersion` to select a historical version or a draft when reading a schema.

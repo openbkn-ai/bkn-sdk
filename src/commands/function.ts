@@ -165,7 +165,7 @@ export function generationRequestFrom(
 
 export function sandboxCommand(): Command {
   const cmd = new Command("sandbox").description(
-    "Sandbox functions: run Python on the platform without registering anything",
+    "Sandbox functions: run Python on the platform without registering anything (Professional)",
   );
 
   cmd
@@ -290,7 +290,10 @@ export function sandboxCommand(): Command {
 
   guide(
     cmd,
-    `THE ONE HARD RULE
+    `EDITION
+  The sandbox needs the Professional edition or above; Community platforms refuse it.
+
+  THE ONE HARD RULE
   The entry point must be a function named \`handler\`, taking one argument:
 
       def handler(event: Dict[str, Any]) -> Any:
