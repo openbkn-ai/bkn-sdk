@@ -42,6 +42,7 @@ const COMMAND_SERVICE: Array<[RegExp, string]> = [
   [/^(skill|mcp|sandbox|toolbox|tool|function|api)\b/, "agent-operator-integration"],
   [/^model\b/, "mf-model-manager"],
   [/^(auth|appkey)\b/, "safe"],
+  [/^platform\b/, "safe"],
   [/^admin (llm|small-model)\b/, "mf-model-manager"],
   [/^admin audit\b/, "observability"],
   [/^admin\b/, "safe"],

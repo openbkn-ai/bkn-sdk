@@ -13,6 +13,7 @@ import { functions } from "./resources/functions.js";
 import { kn } from "./resources/knowledge-networks.js";
 import { mcp } from "./resources/mcp.js";
 import { models } from "./resources/models.js";
+import { platform } from "./resources/platform.js";
 import { resources } from "./resources/resources.js";
 import { skills } from "./resources/skills.js";
 import { toolboxes } from "./resources/toolboxes.js";
@@ -52,6 +53,7 @@ export interface BknClient {
   readonly admin: ReturnType<typeof admin>;
   readonly appKeys: ReturnType<typeof appKeys>;
   readonly vega: ReturnType<typeof vega>;
+  readonly platform: ReturnType<typeof platform>;
   /** Raw API passthrough (the `call` escape hatch). */
   call(path: string, opts?: RawCallOptions): Promise<RawCallResult>;
 }
@@ -111,6 +113,7 @@ function clientForContext(ctx: RequestContext): BknClient {
     admin: admin(ctx),
     appKeys: appKeys(ctx),
     vega: vega(ctx),
+    platform: platform(ctx),
     call: (path, callOpts) => rawCall(ctx, path, callOpts),
   };
 }

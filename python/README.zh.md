@@ -312,6 +312,20 @@ user.departments, user.roles  # 部门 id；角色名
 
 在函数里，凭据就是调用方本人的，所以 `me()` 返回的是运行这个函数的人 —— 行动背后的函数，就是触发行动的人。它是一次经 `BKN_BASE_URL` 的 REST 调用。沙箱里这个地址为空时，会和其他 OSDK 调用一样直接抛出 `InputError`（"No base URL"），不会发出请求；地址配了但沙箱网络没放行网关时，会报连接错误。
 
+### 这是哪个平台
+
+`platform_info()` 返回平台版本、是否达到本 SDK 要求的最低平台版本（每次请求都会检查）、产品版本（edition，即社区版、专业版或企业版）、授权状态和能力清单。它不经过平台最低版本检查；读不到的部分（令牌被拒、旧平台、health 不可达）为 `None` 并附 `version_error` / `edition_error` 原因，不会抛异常。完全没有令牌时，传入 `context=Context(base_url=..., token="")`：默认上下文仍要求令牌。
+
+例如：
+
+```python
+info = bkn_osdk.platform_info()
+info.platform_version, info.compatible  # GET /api/bkn-backend/v1/health
+info.edition, info.licensed, info.capabilities  # GET /api/safe/v1/capabilities
+```
+
+只依据 `edition` 与 `capabilities` 做判断；`features` 是授权文件的原始清单，仅供显示。
+
 ### 能力路由的命名函数
 
 context-loader 那一圈 —— `/api/agent-retrieval/v1/kn/` 下的 22 条路由 —— 也是生成的，源头是 foundry 自己的 OpenAPI：
