@@ -109,6 +109,37 @@ describe("platformInfo", () => {
     expect(info.editionError).toContain("HTTP 401");
   });
 
+  it("renews a stored login's expired token and retries capabilities once", async () => {
+    const calls: Array<{ url: string; authorization?: string }> = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string | URL, init?: RequestInit) => {
+        const headers = (init?.headers ?? {}) as Record<string, string>;
+        calls.push({ url: String(url), authorization: headers.authorization });
+        if (String(url).endsWith("/health")) return healthOf(pkg.version);
+        if (String(url).endsWith("/capabilities")) {
+          return headers.authorization === "Bearer NEW"
+            ? Response.json(CAPS)
+            : new Response("expired", { status: 401 });
+        }
+        // The token endpoint, reached by the renewal.
+        return Response.json({ access_token: "NEW" });
+      }),
+    );
+    const stored: RequestContext = {
+      ...ctx,
+      token: "OLD",
+      refresh: { refreshToken: "RT", persist: () => {} },
+    };
+
+    const info = await platformInfo(stored);
+
+    expect(info.edition).toBe("professional");
+    expect(info.editionError).toBeUndefined();
+    const reads = calls.filter((c) => c.url.endsWith("/capabilities"));
+    expect(reads.map((c) => c.authorization)).toEqual(["Bearer OLD", "Bearer NEW"]);
+  });
+
   it("degrades the version when health is down, keeping the edition", async () => {
     serve(new Error("connect ECONNREFUSED"), Response.json(CAPS));
     const info = await platformInfo(ctx);

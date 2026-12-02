@@ -5,6 +5,7 @@
 
 from __future__ import annotations
 
+import importlib
 from typing import Any
 
 import httpx
@@ -14,6 +15,9 @@ import bkn_osdk
 from bkn_osdk import Context, PlatformInfo, platform_info
 from bkn_osdk import http as http_module
 from bkn_osdk.platform_info import _sdk_version
+
+# `bkn_osdk.platform_info` names the function; patch the module it lives in.
+platform_info_module = importlib.import_module("bkn_osdk.platform_info")
 
 PLATFORM = "https://platform.example"
 CAPS: dict[str, Any] = {
@@ -82,26 +86,86 @@ def test_reads_a_wrapped_server_version_and_ignores_prerelease(
 ) -> None:
     serve(
         monkeypatch,
-        httpx.Response(200, json={"data": {"ServerVersion": f"{_sdk_version()}-rc.1+abc"}}),
+        httpx.Response(200, json={"data": {"ServerVersion": "0.2.2-rc.1+abc"}}),
         httpx.Response(200, json=CAPS),
     )
     info = platform_info(context=CTX)
     assert info.compatible is True
-    assert info.platform_version is not None and info.platform_version.endswith("-rc.1+abc")
+    assert info.platform_version == "0.2.2-rc.1+abc"
 
 
-def test_reports_a_version_mismatch_without_failing(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_reports_a_platform_below_the_floor_without_failing(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    serve(
+        monkeypatch,
+        httpx.Response(200, json={"ServerVersion": "0.1.4"}),
+        httpx.Response(200, json=CAPS),
+    )
+    info = platform_info(context=CTX)
+    assert (info.platform_version, info.compatible, info.edition) == (
+        "0.1.4",
+        False,
+        "professional",
+    )
+
+
+def test_compatibility_is_the_floor_every_request_checks(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A newer platform passes, as it does for `request()`; this SDK's own version,
+    PEP 440 or not, plays no part."""
+    monkeypatch.setattr(platform_info_module, "_sdk_version", lambda: "0.2.1rc2")
     serve(
         monkeypatch,
         httpx.Response(200, json={"ServerVersion": "9.9.9"}),
         httpx.Response(200, json=CAPS),
     )
     info = platform_info(context=CTX)
-    assert (info.platform_version, info.compatible, info.edition) == (
-        "9.9.9",
-        False,
-        "professional",
+    assert (info.sdk_version, info.compatible, info.version_error) == ("0.2.1rc2", True, None)
+
+
+def test_an_unreadable_platform_version_is_named(monkeypatch: pytest.MonkeyPatch) -> None:
+    serve(
+        monkeypatch,
+        httpx.Response(200, json={"ServerVersion": "dev-build"}),
+        httpx.Response(200, json=CAPS),
     )
+    info = platform_info(context=CTX)
+    assert info.platform_version == "dev-build" and info.compatible is None
+    assert info.version_error is not None and "'dev-build'" in info.version_error
+
+
+def test_a_stored_login_is_renewed_and_capabilities_retried_once(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    sent = serve(
+        monkeypatch,
+        httpx.Response(200, json={"ServerVersion": "0.2.2"}),
+        httpx.Response(401, json={"error": "expired"}),
+    )
+    renewals: list[str] = []
+
+    def renewed(request: httpx.Request) -> httpx.Response:
+        sent.append(request)
+        return httpx.Response(200, json=CAPS)
+
+    def renew(_ctx: Context, used: str) -> str:
+        renewals.append(used)
+        # From here on the platform accepts the request: answer with the capabilities.
+        client = httpx.Client(transport=httpx.MockTransport(renewed))
+        monkeypatch.setattr(http_module, "_client", lambda _ctx: client)
+        return "fresh"
+
+    monkeypatch.setattr(platform_info_module, "can_refresh", lambda _ctx: True)
+    monkeypatch.setattr(platform_info_module, "refreshed_token", renew)
+
+    info = platform_info(context=CTX)
+
+    assert info.edition == "professional" and info.edition_error is None
+    assert renewals == ["t-1"]
+    reads = [r for r in sent if r.url.path.endswith("/capabilities")]
+    assert [r.headers["authorization"] for r in reads] == ["Bearer t-1", "Bearer fresh"]
 
 
 def test_capabilities_401_leaves_the_version_and_explains_the_edition(

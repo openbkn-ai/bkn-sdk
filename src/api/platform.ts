@@ -13,13 +13,17 @@
  *
  * Both go straight through `tlsFetch` rather than the typed `request()`, so the
  * version preflight does not stand in front of them: a command that exists to
- * diagnose a version mismatch must work against a mismatched platform. Both
- * target the configured base URL only, so no credential reaches a new origin.
- * `--dry-run` still holds, because `tlsFetch` is where the preview happens.
+ * diagnose a version mismatch must work against a mismatched platform. The
+ * capabilities read still renews a stored login's token, before the send when
+ * it is about to expire and once after a 401, as every other authenticated
+ * request does. Both target the configured base URL only, so no credential
+ * reaches a new origin. `--dry-run` still holds, because `tlsFetch` is where
+ * the preview happens.
  */
 import pkg from "../../package.json" with { type: "json" };
 import type { RequestContext } from "../types.js";
 import { DryRunSignal } from "../utils/dry-run.js";
+import { authFetch } from "./auth-fetch.js";
 import { buildHeaders } from "./headers.js";
 import { tlsFetch } from "./tls.js";
 import { baseVersion, serverVersionOf } from "./version-check.js";
@@ -58,11 +62,18 @@ type Read = { ok: true; payload: unknown } | { ok: false; reason: string };
 
 async function readJson(ctx: RequestContext, path: string, authenticated: boolean): Promise<Read> {
   try {
-    const res = await tlsFetch(ctx, `${ctx.baseUrl}${path}`, {
-      method: "GET",
-      headers: authenticated && ctx.token ? buildHeaders(ctx) : { accept: "application/json" },
-      signal: AbortSignal.timeout(TIMEOUT_MS),
-    });
+    const send = (headers: Record<string, string>) =>
+      tlsFetch(ctx, `${ctx.baseUrl}${path}`, {
+        method: "GET",
+        headers,
+        signal: AbortSignal.timeout(TIMEOUT_MS),
+      });
+    // authFetch renews a stored login's token as request() does. The headers are
+    // built per send, so a retry after a renewal carries the new token.
+    const res =
+      authenticated && ctx.token
+        ? await authFetch(ctx, () => send(buildHeaders(ctx)))
+        : await send({ accept: "application/json" });
     const body = await res.text();
     if (!res.ok) {
       const hint =

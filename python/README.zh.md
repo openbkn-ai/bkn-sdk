@@ -314,7 +314,7 @@ user.departments, user.roles  # 部门 id；角色名
 
 ### 这是哪个平台
 
-`platform_info()` 返回平台版本、是否与本 SDK 匹配、产品版本（edition，即社区版、专业版或企业版）、授权状态和能力清单。它不经过平台最低版本检查；读不到的部分（令牌被拒、旧平台、health 不可达）为 `None` 并附 `version_error` / `edition_error` 原因，不会抛异常。完全没有令牌时，传入 `context=Context(base_url=..., token="")`：默认上下文仍要求令牌。
+`platform_info()` 返回平台版本、是否达到本 SDK 要求的最低平台版本（每次请求都会检查）、产品版本（edition，即社区版、专业版或企业版）、授权状态和能力清单。它不经过平台最低版本检查；读不到的部分（令牌被拒、旧平台、health 不可达）为 `None` 并附 `version_error` / `edition_error` 原因，不会抛异常。完全没有令牌时，传入 `context=Context(base_url=..., token="")`：默认上下文仍要求令牌。
 
 例如：
 

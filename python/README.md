@@ -471,7 +471,7 @@ a connection error.
 
 ### Which platform is this
 
-`platform_info()` reports the platform's version, whether it matches this SDK, its edition, licence state and capabilities. It does not go through the platform-floor check, and a part it cannot read (a refused token, an old platform, health unreachable) is `None` with a `version_error` / `edition_error` reason rather than an exception. With no token at all, pass `context=Context(base_url=..., token="")`: the default context still requires one.
+`platform_info()` reports the platform's version, whether it meets this SDK's minimum platform version (the floor every request checks), its edition, licence state and capabilities. It does not go through the platform-floor check, and a part it cannot read (a refused token, an old platform, health unreachable) is `None` with a `version_error` / `edition_error` reason rather than an exception. With no token at all, pass `context=Context(base_url=..., token="")`: the default context still requires one.
 
 For example:
 

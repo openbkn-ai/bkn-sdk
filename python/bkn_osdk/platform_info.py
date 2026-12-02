@@ -11,11 +11,15 @@
     info.edition, info.capabilities          # from GET /api/safe/v1/capabilities
 
 Health needs no credential, so none is sent to it. Capabilities is readable by
-any authenticated user. A part that cannot be read does not raise: its fields are
-`None` and `version_error` / `edition_error` say why, so the call also works
-against a platform that does not match this SDK. Signed out, pass a tokenless
+any authenticated user; a stored login whose token was refused is renewed and
+the read retried once, as `request()` does. A part that cannot be read does not
+raise: its fields are `None` and `version_error` / `edition_error` say why, so
+the call also works against a platform this SDK refuses. Signed out, pass a tokenless
 context (`platform_info(context=Context(base_url=..., token=""))`): the default
-context resolution still requires a token. Mirrors `src/api/platform.ts`.
+context resolution still requires a token. Mirrors `src/api/platform.ts`,
+except for `compatible`: each SDK reports its own preflight rule, and this one's
+is the platform floor (`MIN_PLATFORM_VERSION`), not the TypeScript SDK's exact
+version match.
 
 Decide on `edition` and `capabilities` only. `features` is the licence's raw
 list, for display.
@@ -33,16 +37,14 @@ from urllib.parse import urljoin
 import httpx
 
 from . import http as _http
-from .auth import token_for
+from .auth import can_refresh, refreshed_token, token_for
 from .config import Context, resolve_context
 
 __all__ = ["PlatformInfo", "platform_info"]
 
 _CAPABILITIES_PATH = "/api/safe/v1/capabilities"
-_BASE_VERSION = re.compile(
-    r"^v?(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)"
-    r"(?:-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$"
-)
+# The same reading the platform-floor check makes of `ServerVersion`.
+_VERSION = re.compile(r"^v?(\d+)\.(\d+)\.(\d+)")
 
 
 @dataclass(frozen=True)
@@ -54,7 +56,8 @@ class PlatformInfo:
     sdk_version: str
     #: The platform's `ServerVersion`.
     platform_version: str | None = None
-    #: Whether the base SemVer equals the SDK's. `None` when either side is unknown.
+    #: Whether the platform meets this SDK's floor (`MIN_PLATFORM_VERSION`), the check
+    #: every request makes. `None` when the platform version is unknown.
     compatible: bool | None = None
     #: `community`, `professional`, `enterprise` or `industry`.
     edition: str | None = None
@@ -89,12 +92,13 @@ def platform_info(*, context: Context | None = None) -> PlatformInfo:
             info["version_error"] = f"GET {_http.HEALTH_PATH} did not return a ServerVersion"
         else:
             info["platform_version"] = version
-            server, sdk = _base(version), _base(sdk_version)
-            if server and sdk:
-                info["compatible"] = server == sdk
+            stated = _numeric(version)
+            if stated is not None:
+                info["compatible"] = stated >= _http.MIN_PLATFORM_VERSION
             else:
                 info["version_error"] = (
-                    f"'{version}' is not valid SemVer, so compatibility is unknown"
+                    f"'{version}' does not start with MAJOR.MINOR.PATCH, "
+                    "so compatibility is unknown"
                 )
 
     body, reason = _read(ctx, _CAPABILITIES_PATH, authenticated=True)
@@ -121,16 +125,22 @@ def platform_info(*, context: Context | None = None) -> PlatformInfo:
 
 def _read(ctx: Context, path: str, *, authenticated: bool) -> tuple[Any, str | None]:
     """GET one path on the configured base URL: (payload, None) or (None, reason)."""
-    headers = {"accept": "application/json"}
+    url = urljoin(f"{ctx.base_url}/", path.lstrip("/"))
+
+    def send(bearer: str) -> httpx.Response:
+        headers = {"accept": "application/json"}
+        if bearer:
+            headers["authorization"] = f"Bearer {bearer}"
+        return _http._client(ctx).get(url, headers=headers, timeout=min(ctx.timeout, 5.0))
+
     token = token_for(ctx) if authenticated else ""
-    if token:
-        headers["authorization"] = f"Bearer {token}"
     try:
-        response = _http._client(ctx).get(
-            urljoin(f"{ctx.base_url}/", path.lstrip("/")),
-            headers=headers,
-            timeout=min(ctx.timeout, 5.0),
-        )
+        response = send(token)
+        if response.status_code == 401 and token and can_refresh(ctx):
+            # A stored login that expired: renew once, as `request()` does.
+            refreshed = refreshed_token(ctx, token)
+            if refreshed is not None:
+                response = send(refreshed)
     except httpx.HTTPError as error:
         return None, f"GET {path} failed: {error}"
     if response.is_error:
@@ -157,10 +167,13 @@ def _server_version(payload: Any) -> str | None:
     return raw if isinstance(raw, str) else None
 
 
-def _base(version: str) -> str | None:
-    """Strip prerelease and build metadata; compatibility is exact at patch level."""
-    match = _BASE_VERSION.match(version)
-    return ".".join(match.groups()) if match else None
+def _numeric(version: str) -> tuple[int, int, int] | None:
+    """MAJOR.MINOR.PATCH as integers; any prerelease or build suffix is ignored."""
+    match = _VERSION.match(version)
+    if match is None:
+        return None
+    major, minor, patch = (int(part) for part in match.groups())
+    return (major, minor, patch)
 
 
 def _sdk_version() -> str:
