@@ -516,16 +516,22 @@ REST twin, and for arguments a route accepts but does not publish.
 `search` and `search_instances` are the same thing wrapped by hand.
 [`examples/platform/`](examples/platform) runs the whole surface.
 
-### Professional features on a Community platform
+### Features of a higher edition
 
-From 0.2.2 Execution Factory, action types, object metrics, Skills and capability
-mounts are part of the Professional edition. A Community platform answers their
-routes with a bare 404 and does not register their Context Loader tools. When a
-call to one of them fails that way and the platform states it is Community, the
-runtime raises `ProfessionalEditionRequired` (a REST `HttpError`, status 404) or
-`ProfessionalToolRequired` (an MCP `ToolError`) instead. Both carry `.feature`.
-A Professional platform, or one whose edition cannot be read, keeps the original
-error.
+Some features belong to the Professional or Enterprise edition: Execution Factory,
+action types, object metrics, Skills, capability mounts, Eval, custom role
+writes (Professional), row-filter policies and property grants (Enterprise). A
+platform below the edition answers their routes with a 404 (or a proxy page when
+the service is not deployed), does not register their Context Loader tools, or
+refuses with an edition error code. When a call fails that way and the platform
+states an edition below the one the feature needs, the runtime raises
+`EditionRequired` (a REST `HttpError`, original status kept) or
+`EditionToolRequired` (an MCP `ToolError`) instead. Both carry `.feature`,
+`.required` and `.current`; the old names `ProfessionalEditionRequired` and
+`ProfessionalToolRequired` are the same classes. A platform of the right
+edition, or one whose edition cannot be read, keeps the original error. The
+table of routes, tools and codes is `bkn_osdk/edition_routes.json`, shared with
+the TypeScript SDK.
 
 ```python
 try:

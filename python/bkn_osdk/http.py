@@ -19,8 +19,13 @@ import httpx
 
 from .auth import can_refresh, refreshed_token, token_for
 from .config import Context, resolve_context
-from .edition import professional_feature
-from .errors import HttpError, PlatformVersionError, ProfessionalEditionRequired, hint_for
+from .edition import (
+    EditionRequirement,
+    below_required,
+    requirement_for_code,
+    requirement_for_route,
+)
+from .errors import EditionRequired, HttpError, PlatformVersionError, hint_for
 
 __all__ = ["MIN_PLATFORM_VERSION", "call", "request"]
 
@@ -91,7 +96,7 @@ def request(
             text,
             _hint(ctx, response.status_code, text),
         )
-        raise _explain_404(ctx, url, error)
+        raise _explain_edition(ctx, url, error, method or ("POST" if has_body else "GET"))
     if not text:
         return None
     if "toon" in response.headers.get("content-type", "").lower():
@@ -99,18 +104,31 @@ def request(
     return response.json()
 
 
-def _explain_404(ctx: Context, url: str, error: HttpError) -> HttpError:
-    """A 404 on a Professional route of a Community platform says so.
+def _explain_edition(ctx: Context, url: str, error: HttpError, method: str) -> HttpError:
+    """A failure the platform's edition explains says so.
 
-    Anything else, including a Professional platform's 404 or an edition that
-    cannot be read, is returned unchanged.
+    Three signals, one rule: the platform's own refusal code, a route the edition
+    does not serve (404, or a proxy page when the service is not deployed) and the
+    501 a missing extension answers with. The error is rewritten only when the
+    edition was read and ranks below the minimum; a higher edition or one that
+    cannot be read returns the error unchanged.
     """
-    if error.status != 404:
+    need: EditionRequirement | None = requirement_for_code(error.status, error.body)
+    if need is None:
+        need = requirement_for_route(urlparse(url).path, method, error.status, error.body)
+    if need is None:
         return error
-    feature = professional_feature(urlparse(url).path)
-    if feature is None or platform_edition(ctx) != "community":
+    current = platform_edition(ctx)
+    if current is None or not below_required(current, need):
         return error
-    return ProfessionalEditionRequired(feature, error)
+    return EditionRequired(
+        need.feature,
+        error,
+        required=need.required,
+        current=current,
+        plural=need.plural,
+        or_higher=need.or_higher,
+    )
 
 
 def platform_edition(ctx: Context) -> str | None:

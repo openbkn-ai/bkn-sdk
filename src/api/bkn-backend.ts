@@ -9,6 +9,7 @@ import { DEFAULT_LIST_LIMIT, type RequestContext } from "../types.js";
 import { HttpError, InputError } from "../utils/errors.js";
 import { parseBigIntJSON } from "../utils/json-bigint.js";
 import { authFetch } from "./auth-fetch.js";
+import { httpErrorFor } from "./edition.js";
 import { buildHeaders } from "./headers.js";
 import { request } from "./http.js";
 import { tlsFetch } from "./tls.js";
@@ -94,7 +95,7 @@ export async function uploadBkn(
     tlsFetch(ctx, url, { method: "POST", headers: buildHeaders(ctx), body: form }),
   );
   const text = await res.text();
-  if (!res.ok) throw new HttpError(res.status, res.statusText, text);
+  if (!res.ok) throw await httpErrorFor(ctx, url, res, text, "POST");
   return text ? parseBigIntJSON(text) : undefined;
 }
 

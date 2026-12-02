@@ -13,9 +13,13 @@ from __future__ import annotations
 import json
 from typing import Any
 
+from .edition import EditionRequirement, edition_message
+
 __all__ = [
     "AuthError",
     "BknError",
+    "EditionRequired",
+    "EditionToolRequired",
     "FormatVersionError",
     "HttpError",
     "InputError",
@@ -115,39 +119,70 @@ class ToolError(BknError):
         self.receipt = receipt
 
 
-class ProfessionalEditionRequired(HttpError):
-    """A Professional route answered 404 on a Community platform.
+class EditionRequired(HttpError):
+    """A feature the platform's edition does not include.
 
-    Still an `HttpError` (status 404), so existing handlers keep working;
-    `feature` names what the platform lacks. Raised only when the platform
-    states that it is Community, never on a Professional platform's 404.
+    Still an `HttpError` carrying the original status and body, so existing
+    handlers keep working; `feature` names what the platform lacks, `required` the
+    edition it needs and `current` the platform's own. Raised only when the
+    platform's edition was read and ranks below the minimum, never otherwise.
     """
 
-    def __init__(self, feature: str, original: HttpError) -> None:
+    def __init__(
+        self,
+        feature: str,
+        original: HttpError,
+        *,
+        required: str = "professional",
+        current: str = "community",
+        plural: bool = True,
+        or_higher: bool = False,
+    ) -> None:
         super().__init__(original.status, original.reason, original.body, original.hint)
         self.feature = feature
-        self.required = "professional"
-        self.args = (f"{feature} require the Professional edition; this platform is Community.",)
+        self.required = required
+        self.current = current
+        self.args = (
+            edition_message(EditionRequirement(feature, required, plural, or_higher), current),
+        )
 
 
-class ProfessionalToolRequired(ToolError):
-    """A Professional MCP tool is not registered on a Community platform.
+#: The name from before the required edition varied; the same class.
+ProfessionalEditionRequired = EditionRequired
 
-    Still a `ToolError`; `feature` names what the platform lacks.
+
+class EditionToolRequired(ToolError):
+    """An MCP tool the platform's edition does not register.
+
+    Still a `ToolError`; `feature`, `required` and `current` as on `EditionRequired`.
     """
 
-    def __init__(self, feature: str, tool: str, original: ToolError) -> None:
+    def __init__(
+        self,
+        feature: str,
+        tool: str,
+        original: ToolError,
+        *,
+        required: str = "professional",
+        current: str = "community",
+        plural: bool = True,
+    ) -> None:
+        sentence = edition_message(EditionRequirement(feature, required, plural), current)
         super().__init__(
             original.code,
-            f"{feature} require the Professional edition; this platform is Community "
-            f"(tool {tool} is not available).",
+            f"{sentence[:-1]} (tool {tool} is not available).",
             required_action=original.required_action,
             retryable=original.retryable,
             retry_after_ms=original.retry_after_ms,
             receipt=original.receipt,
         )
         self.feature = feature
-        self.required = "professional"
+        self.required = required
+        self.current = current
+
+
+#: The name from before the required edition varied; the same class.
+ProfessionalToolRequired = EditionToolRequired
 
 
 class SchemaDriftError(BknError):

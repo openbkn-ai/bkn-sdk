@@ -1,0 +1,310 @@
+{
+  "_comment": "Single source of truth for edition-aware errors; read by src/api/edition.ts and python/bkn_osdk/edition.py. Routes are tried in order; a route applies on its statuses (default 404), methods (default any) and, when listed, body error codes. 'undeployed' marks services the lower editions do not deploy at all, so an HTML 404/502/503 from the gateway counts too. Cross-checked by python/tests/edition_cases.json.",
+  "editions": [
+    "community",
+    "professional",
+    "enterprise",
+    "industry"
+  ],
+  "features": {
+    "Skills": {
+      "min": "professional",
+      "plural": true
+    },
+    "MCP Servers": {
+      "min": "professional",
+      "plural": true
+    },
+    "Functions": {
+      "min": "professional",
+      "plural": true
+    },
+    "Toolboxes and tools": {
+      "min": "professional",
+      "plural": true
+    },
+    "Action types": {
+      "min": "professional",
+      "plural": true
+    },
+    "Object metrics": {
+      "min": "professional",
+      "plural": true
+    },
+    "Capability mounts": {
+      "min": "professional",
+      "plural": true
+    },
+    "Action schedules": {
+      "min": "professional",
+      "plural": true
+    },
+    "Event classes": {
+      "min": "professional",
+      "plural": true
+    },
+    "Drafts and versions": {
+      "min": "professional",
+      "plural": true
+    },
+    "Role permissions": {
+      "min": "professional",
+      "plural": true
+    },
+    "BKN projects": {
+      "min": "professional",
+      "plural": true
+    },
+    "Knowledge bases": {
+      "min": "professional",
+      "plural": true
+    },
+    "Network versions": {
+      "min": "professional",
+      "plural": true
+    },
+    "API resources and logical views": {
+      "min": "professional",
+      "plural": true
+    },
+    "Agent tool mounts": {
+      "min": "professional",
+      "plural": true
+    },
+    "Agent skill mounts": {
+      "min": "professional",
+      "plural": true
+    },
+    "Licensed connectors": {
+      "min": "professional",
+      "plural": true
+    },
+    "Action executions": {
+      "min": "professional",
+      "plural": true
+    },
+    "Toolbox import/export": {
+      "min": "professional",
+      "plural": false
+    },
+    "Execution Factory": {
+      "min": "professional",
+      "plural": false
+    },
+    "Eval": {
+      "min": "professional",
+      "plural": false
+    },
+    "Custom role management": {
+      "min": "professional",
+      "plural": false
+    },
+    "Row-filter policies": {
+      "min": "enterprise",
+      "plural": true
+    },
+    "Property grants": {
+      "min": "enterprise",
+      "plural": true
+    },
+    "Object-grant inventory": {
+      "min": "enterprise",
+      "plural": false
+    }
+  },
+  "routes": [
+    {
+      "pattern": "^/api/agent-operator-integration/v1/skills(/|$)",
+      "feature": "Skills",
+      "undeployed": true
+    },
+    {
+      "pattern": "^/api/agent-operator-integration/v1/mcp(/|$)",
+      "feature": "MCP Servers",
+      "undeployed": true
+    },
+    {
+      "pattern": "^/api/agent-operator-integration/v1/function(/|$)",
+      "feature": "Functions",
+      "undeployed": true
+    },
+    {
+      "pattern": "^/api/agent-operator-integration/v1/tool-box(/|$)",
+      "feature": "Toolboxes and tools",
+      "undeployed": true
+    },
+    {
+      "pattern": "^/api/agent-operator-integration/v1/impex(/|$)",
+      "feature": "Toolbox import/export",
+      "undeployed": true
+    },
+    {
+      "pattern": "^/api/agent-operator-integration/",
+      "feature": "Execution Factory",
+      "undeployed": true
+    },
+    {
+      "pattern": "^/api/agent-retrieval/v1/kn/(?:get_action_info|execute_action|get_action_execution|list_action_executions)(/|$)",
+      "feature": "Action types"
+    },
+    {
+      "pattern": "^/api/agent-retrieval/v1/kn/(?:query_metric|drill_through_metric)(/|$)",
+      "feature": "Object metrics"
+    },
+    {
+      "pattern": "^/api/agent-retrieval/v1/kn/(?:list_skills|get_skill_content|read_skill_file|execute_skill)(/|$)",
+      "feature": "Skills"
+    },
+    {
+      "pattern": "^/api/agent-retrieval/v1/kn/(?:search_capabilities|execute_tool|run_code|run_shell)(/|$)",
+      "feature": "Capability mounts"
+    },
+    {
+      "pattern": "^/api/(?:bkn-backend|ontology-query)/v1/object-metrics(/|$)",
+      "feature": "Object metrics",
+      "statuses": [
+        404,
+        501
+      ]
+    },
+    {
+      "pattern": "^/api/(?:bkn-backend|ontology-query)/v1/knowledge-networks/[^/]+/object-metrics(/|$)",
+      "feature": "Object metrics",
+      "statuses": [
+        404,
+        501
+      ]
+    },
+    {
+      "pattern": "^/api/(?:bkn-backend|ontology-query)/v1/knowledge-networks/[^/]+/action-types(/|$)",
+      "feature": "Action types"
+    },
+    {
+      "pattern": "^/api/(?:bkn-backend|ontology-query)/v1/knowledge-networks/[^/]+/action-schedules(/|$)",
+      "feature": "Action schedules"
+    },
+    {
+      "pattern": "^/api/(?:bkn-backend|ontology-query)/v1/knowledge-networks/[^/]+/action-(?:executions|logs)(/|$)",
+      "feature": "Action executions"
+    },
+    {
+      "pattern": "^/api/(?:bkn-backend|ontology-query)/v1/knowledge-networks/[^/]+/capabilities(/|$)",
+      "feature": "Capability mounts"
+    },
+    {
+      "pattern": "^/api/(?:bkn-backend|ontology-query)/v1/knowledge-networks/[^/]+/(?:event-(?:types|classes|stats)|events|rule-checks)(/|$)",
+      "feature": "Event classes"
+    },
+    {
+      "pattern": "^/api/(?:bkn-backend|ontology-query)/v1/knowledge-networks/[^/]+/(?:drafts?|versions|versioning)(/|$)",
+      "feature": "Drafts and versions"
+    },
+    {
+      "pattern": "^/api/bkn-backend/v1/knowledge-networks/[^/]+/evals(/|$)",
+      "feature": "Eval"
+    },
+    {
+      "pattern": "^/api/bkn-backend/v1/eval(/|$)",
+      "feature": "Eval"
+    },
+    {
+      "pattern": "^/api/vega-backend/v1/resources(/|$)",
+      "feature": "API resources and logical views",
+      "statuses": [
+        501
+      ],
+      "codes": [
+        "Public.NotImplemented"
+      ]
+    },
+    {
+      "pattern": "^/api/safe/v1/admin/row-filter-policies(/|$)",
+      "feature": "Row-filter policies"
+    },
+    {
+      "pattern": "^/api/safe/v1/admin/property-grants(/|$)",
+      "feature": "Property grants"
+    },
+    {
+      "pattern": "^/api/safe/v1/admin/enterprise-object-grants(/|$)",
+      "feature": "Object-grant inventory"
+    },
+    {
+      "pattern": "^/api/safe/v1/admin/roles$",
+      "feature": "Custom role management",
+      "methods": [
+        "POST"
+      ]
+    },
+    {
+      "pattern": "^/api/safe/v1/admin/roles/[^/]+$",
+      "feature": "Custom role management",
+      "methods": [
+        "PUT",
+        "DELETE"
+      ]
+    },
+    {
+      "pattern": "^/api/safe/v1/admin/roles/[^/]+/permissions$",
+      "feature": "Role permissions",
+      "methods": [
+        "POST",
+        "DELETE"
+      ]
+    },
+    {
+      "pattern": "^/api/bkn-project/v1/projects/[^/]+/kb(/|$)",
+      "feature": "Knowledge bases",
+      "undeployed": true
+    },
+    {
+      "pattern": "^/api/bkn-project/",
+      "feature": "BKN projects",
+      "undeployed": true
+    },
+    {
+      "pattern": "^/api/kb/",
+      "feature": "Knowledge bases",
+      "undeployed": true
+    }
+  ],
+  "tools": {
+    "get_action_info": "Action types",
+    "execute_action": "Action types",
+    "get_action_execution": "Action types",
+    "list_action_executions": "Action types",
+    "query_metric": "Object metrics",
+    "drill_through_metric": "Object metrics",
+    "list_skills": "Skills",
+    "get_skill_content": "Skills",
+    "read_skill_file": "Skills",
+    "execute_skill": "Skills",
+    "search_capabilities": "Capability mounts",
+    "execute_tool": "Capability mounts",
+    "run_code": "Capability mounts",
+    "run_shell": "Capability mounts"
+  },
+  "codes": {
+    "BknBackend.KNVersion.NotVersioned": {
+      "feature": "Network versions",
+      "status": 400
+    },
+    "BknBackend.KNVersion.EditionRestricted": {
+      "feature": "Network versions",
+      "status": 403
+    },
+    "BknAgent.Edition.ToolRefRequired": {
+      "feature": "Agent tool mounts",
+      "status": 403
+    },
+    "BknAgent.Edition.SkillRequired": {
+      "feature": "Agent skill mounts",
+      "status": 403
+    },
+    "VegaBackend.Connector.EntitlementDenied": {
+      "feature": "Licensed connectors",
+      "status": 403,
+      "orHigher": true
+    }
+  }
+}

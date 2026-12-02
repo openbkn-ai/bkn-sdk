@@ -40,6 +40,8 @@ from .config import (
 from .errors import (
     AuthError,
     BknError,
+    EditionRequired,
+    EditionToolRequired,
     FormatVersionError,
     HttpError,
     InputError,
@@ -84,6 +86,8 @@ __all__ = [
     "Comparison",
     "Composite",
     "Context",
+    "EditionRequired",
+    "EditionToolRequired",
     "Filter",
     "FormatVersionError",
     "HttpError",

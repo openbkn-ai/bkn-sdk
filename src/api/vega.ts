@@ -101,6 +101,8 @@ export const ConnectorTypeSummary = z
     // Absent when the server does not report this connector's static capability.
     support_discover: nullAsAbsent(z.boolean()),
     operations: nullAsAbsent(z.array(z.string())),
+    // The lowest edition that includes this connector; absent on older platforms.
+    required_edition: nullAsAbsent(z.string()),
   })
   .passthrough();
 export type ConnectorTypeSummary = z.infer<typeof ConnectorTypeSummary>;

@@ -178,6 +178,12 @@ export function capabilityEntries(opts: {
   }));
 }
 
+/** What a `capabilities.skipped[].reason` means, for the reasons that need saying. */
+const SKIP_REASONS: Record<string, string> = {
+  edition_restricted:
+    "the platform's edition does not include capability mounts; they need the Professional edition",
+};
+
 /**
  * Say on stderr what push left unbound. The JSON answer carries `capabilities.skipped`,
  * but a push that answers with a kn_id reads as done, and a skipped capability is exactly
@@ -204,7 +210,10 @@ export function warnUnboundCapabilities(result: unknown, declared: CapabilityChe
     const owner = skip.box_name ? `${skip.box_name} / ` : "";
     const name = skip.name || skip.declared_id || "(unnamed)";
     const detail = skip.detail ? ` — ${skip.detail}` : "";
-    process.stderr.write(`  ${skip.capability_type} ${owner}${name}: ${skip.reason}${detail}\n`);
+    const meaning = SKIP_REASONS[String(skip.reason)];
+    process.stderr.write(
+      `  ${skip.capability_type} ${owner}${name}: ${skip.reason}${meaning ? ` (${meaning})` : ""}${detail}\n`,
+    );
   }
 }
 
@@ -1074,6 +1083,7 @@ not bound until you attach it (\`capability list\` counts it under boxes[].unmou
         bindingPolicy: opts.bindingPolicy,
         verifyIntegrity: true,
         onIntegrityWarning: (warning) => process.stderr.write(`warning: ${warning}\n`),
+        onEditionWarning: (warning) => process.stderr.write(`warning: ${warning}\n`),
       });
       warnUnboundCapabilities(result, declared);
       printJson(result, outputOptions(cmd));

@@ -42,7 +42,7 @@ import { DEFAULT_LIST_LIMIT, DEFAULT_QUERY_LIMIT } from "../types.js";
 import { buildProgressReporter } from "../utils/build-progress.js";
 import { InputError, WaitTimeoutError } from "../utils/errors.js";
 import { parseBigIntJSON, parsePreciseJSON } from "../utils/json-bigint.js";
-import { printJson } from "../utils/output.js";
+import { printJson, printTable } from "../utils/output.js";
 import { clientFrom, csv, oneOf, outputOptions } from "./_shared.js";
 import {
   addResourceListOptions,
@@ -988,20 +988,34 @@ export function vegaCommand(): Command {
     .option("--offset <n>", "page offset", int, 0)
     .option("--direction <dir>", `sort direction: ${SortDirection.options.join(" | ")}`)
     .action(async (opts, cmd: Command) => {
-      printJson(
-        await clientFrom(cmd).vega.connectorTypes({
-          name: opts.name,
-          tag: opts.tag,
-          mode: connectorMode(opts.mode),
-          category: connectorCategory(opts.category),
-          enabled: opts.enabled,
-          available: opts.available,
-          limit: opts.limit,
-          offset: opts.offset,
-          direction: sortDirection(opts.direction),
-        }),
-        outputOptions(cmd),
-      );
+      const result = await clientFrom(cmd).vega.connectorTypes({
+        name: opts.name,
+        tag: opts.tag,
+        mode: connectorMode(opts.mode),
+        category: connectorCategory(opts.category),
+        enabled: opts.enabled,
+        available: opts.available,
+        limit: opts.limit,
+        offset: opts.offset,
+        direction: sortDirection(opts.direction),
+      });
+      const out = outputOptions(cmd);
+      // The human view pins the columns so `required_edition` (the edition that
+      // includes the connector) is never trimmed away; `--json` and `--full`
+      // keep the whole record.
+      if (out.json || out.compact || out.full || result.entries.length === 0) {
+        printJson(result, out);
+        return;
+      }
+      printTable(result.entries, [
+        "type",
+        "name",
+        "category",
+        "mode",
+        "enabled",
+        "available",
+        "required_edition",
+      ]);
     });
   connector
     .command("get <type>")

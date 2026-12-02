@@ -353,9 +353,9 @@ kn.query_object_instance(KN_ID, "order", limit=10, response_format="json")
 
 `search` 和 `search_instances` 就是同一件事手写的版本。[`examples/platform/`](examples/platform) 把整个面跑了一遍。
 
-### Community 平台上的专业版功能
+### 更高版本的功能
 
-从 0.2.2 起，执行工厂、行动类、对象指标、Skill 与能力挂载属于专业版。Community 平台对这些路由直接返回 404，Context Loader 也不注册对应的工具。调用以这种方式失败、且平台自报为 Community 时，运行时改抛 `ProfessionalEditionRequired`（REST 的 `HttpError`，状态 404）或 `ProfessionalToolRequired`（MCP 的 `ToolError`），两者都带 `.feature`。专业版平台，或读不到版本的平台，仍抛原来的错误。
+某些功能属于专业版或企业版：执行工厂、行动类、对象指标、Skill、能力挂载、Eval、自定义角色写入（专业版），行过滤策略与属性授权（企业版）。平台版本低于所需时，路由返回 404（服务未部署时是网关页面），Context Loader 不注册对应工具，或平台带版本错误码拒绝。调用以这种方式失败、且平台自报版本低于功能所需时，运行时改抛 `EditionRequired`（REST 的 `HttpError`，保留原状态码）或 `EditionToolRequired`（MCP 的 `ToolError`），都带 `.feature`、`.required`、`.current`；旧名 `ProfessionalEditionRequired`、`ProfessionalToolRequired` 是同一个类。版本足够，或读不到版本的平台，仍抛原来的错误。路由、工具与错误码表在 `bkn_osdk/edition_routes.json`，与 TypeScript SDK 共用。
 
 ```python
 try:
