@@ -293,6 +293,18 @@ See [Eval workflow](docs/product-specs/eval.md) for external participants. The f
 participant methods never fetch gold or invoke a local autonomous runner.
 
 
+### Network versions, events and documents
+
+Use `bkn.kn.versions(knId)` to read versioning state, publish or reset a draft.
+Use `knVersion` to select a historical version or a draft when reading a schema.
+`bkn.kn.draft(knId)` performs explicit draft writes and requires a definition
+revision for replacement and removal. `bkn.kn.events(knId)` covers the event
+ledger and rule checks.
+
+Project owners can manage model extraction and read coverage decisions through
+`bkn.project.modelExtractions(projectId)`. `bkn.knowledgeBase` lists the datasets,
+documents, connections and sources visible to the authenticated caller.
+
 ## Develop
 
 ```bash

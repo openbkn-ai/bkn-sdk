@@ -79,7 +79,20 @@ export interface EvalOperationBodies {
     };
     enabled?: boolean;
   };
+  beginEvalRunAuthorization: {
+    request: Omit<EvalOperationBodies["createEvalRun"], "authorization">;
+    redirect_uri: string;
+  };
+  beginEvalRunPlanAuthorization: { redirect_uri: string };
+  completeEvalRunPlanAuthorization: { state: string; code: string };
+  beginEvalRunPlanManualAuthorization: { idempotency_key: string; redirect_uri: string };
+  runEvalRunPlan: {
+    idempotency_key: string;
+    suite_version?: number;
+    authorization?: { state: string; code: string };
+  };
   createEvalRun: {
+    authorization?: { state: string; code: string };
     idempotency_key: string;
     scope: EvalRunScope;
     target: { branch?: string; data_baseline_id?: string };

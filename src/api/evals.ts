@@ -3,7 +3,7 @@
 
 import { z } from "zod";
 import type { RequestContext } from "../types.js";
-import { InputError } from "../utils/errors.js";
+import { InputError, ToolError } from "../utils/errors.js";
 import { parseBigIntJSON, stringifyBigIntJSON } from "../utils/json-bigint.js";
 import type { EvalOperationBodies } from "./eval-inputs.js";
 import { EVAL_OPERATIONS, type EvalOperation } from "./eval-operations.js";
@@ -144,7 +144,41 @@ export type EvalExternalRun = z.infer<typeof runView>;
 export type EvalExternalTask = z.infer<typeof task>;
 export type EvalExternalSuitePage = z.infer<typeof suitePage>;
 
-/** Participant-only adapter to the tools assembled into the existing KN MCP. */
+const evalMcpReply = z.object({
+  jsonrpc: z.literal("2.0"),
+  id: z.literal(1),
+  error: z.object({ code: z.number(), message: z.string() }).optional(),
+  result: z
+    .object({
+      isError: z.boolean().optional(),
+      structuredContent: z.unknown(),
+      content: z.array(z.object({ type: z.string(), text: z.string().optional() })).optional(),
+    })
+    .optional(),
+});
+
+function parseEvalMcpReply(text: string): unknown {
+  try {
+    return parseBigIntJSON(text);
+  } catch (jsonError) {
+    for (const event of text.replace(/\r\n?/g, "\n").split("\n\n")) {
+      const data = event
+        .split("\n")
+        .filter((line) => line.startsWith("data:"))
+        .map((line) => line.slice(5).replace(/^ /, ""))
+        .join("\n");
+      if (!data.trim()) continue;
+      const message = parseBigIntJSON(data);
+      // Notifications can precede the response on the POST stream.
+      if (message && typeof message === "object" && "id" in message && message.id === 1) {
+        return message;
+      }
+    }
+    throw jsonError;
+  }
+}
+
+/** Participant adapter for the stateless Eval MCP endpoint. */
 export function evalParticipantApi(ctx: RequestContext) {
   const call = async <T>(
     knId: string,
@@ -154,14 +188,38 @@ export function evalParticipantApi(ctx: RequestContext) {
     options: EvalRequestOptions,
   ): Promise<T> => {
     identifier.parse(knId);
-    const result = await request(ctx, "/api/bkn-backend/v1/eval-mcp/call", {
-      ...options,
-      method: "POST",
-      body: { name, arguments: { ...args, kn_id: knId } },
-      redirect: "manual",
-      responseParser: parseBigIntJSON,
-    });
-    return schema.parse(result);
+    const reply = evalMcpReply.parse(
+      await request(ctx, "/api/bkn-backend/v1/eval/mcp/", {
+        ...options,
+        method: "POST",
+        headers: { accept: "application/json, text/event-stream" },
+        body: {
+          jsonrpc: "2.0",
+          id: 1,
+          method: "tools/call",
+          params: { name, arguments: { ...args, kn_id: knId } },
+        },
+        redirect: "manual",
+        responseParser: parseEvalMcpReply,
+      }),
+    );
+    if (reply.error) throw new ToolError(reply.error.message, String(reply.error.code));
+    const result = reply.result;
+    if (!result) throw new Error("Eval MCP response has no result.");
+    const raw = result.content?.find((entry) => entry.type === "text")?.text;
+    if (result.isError) {
+      let detail: unknown;
+      try {
+        detail = raw ? parseBigIntJSON(raw) : result.structuredContent;
+      } catch {
+        detail = undefined;
+      }
+      const error = z.object({ error_code: z.string(), message: z.string() }).safeParse(detail);
+      throw error.success
+        ? new ToolError(error.data.message, error.data.error_code)
+        : new ToolError(raw ?? "Eval MCP tool call failed.");
+    }
+    return schema.parse(result.structuredContent ?? (raw ? parseBigIntJSON(raw) : undefined));
   };
   return {
     listSuites: async (

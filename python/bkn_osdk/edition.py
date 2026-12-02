@@ -51,8 +51,8 @@ _ROUTES: list[tuple[re.Pattern[str], str]] = [
         (_KN + r"/action-schedules(/|$)", "Action schedules"),
         (_KN + r"/action-(?:executions|logs)(/|$)", "Action executions"),
         (_KN + r"/capabilities(/|$)", "Capability mounts"),
-        (_KN + r"/event-(?:types|classes)(/|$)", "Event classes"),
-        (_KN + r"/(?:drafts|versions)(/|$)", "Drafts and versions"),
+        (_KN + r"/(?:event-(?:types|classes|stats)|events|rule-checks)(/|$)", "Event classes"),
+        (_KN + r"/(?:drafts?|versions|versioning)(/|$)", "Drafts and versions"),
     ]
 ]
 

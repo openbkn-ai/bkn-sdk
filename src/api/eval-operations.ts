@@ -38,10 +38,11 @@ export const EVAL_OPERATIONS = {
   deleteEvalSuite: { method: "DELETE", path: "/suites/{suite_id}" },
   listEvalSuiteVersions: { method: "GET", path: "/suites/{suite_id}/versions" },
   getEvalSuiteVersion: { method: "GET", path: "/suites/{suite_id}/versions/{version}" },
+  beginEvalRunAuthorization: { method: "POST", path: "/runs/multi/authorization" },
   createEvalRun: { method: "POST", path: "/runs/multi" },
   previewEvalRunSelection: { method: "POST", path: "/runs/multi/preview" },
   getEvalExecutionCapabilities: { method: "GET", path: "/runs/multi/capabilities" },
-  listEvalReviewedFunctions: { method: "GET", path: "/runs/multi/reviewed-functions" },
+  listEvalReviewedFunctions: { method: "GET", path: "/runs/multi/functions" },
   trialEvalCase: { method: "POST", path: "/cases/trial" },
   getEvalOverview: { method: "GET", path: "/overview" },
   getEvalOverviewScope: { method: "GET", path: "/overview/scope" },
@@ -56,6 +57,15 @@ export const EVAL_OPERATIONS = {
   updateEvalRunPlan: { method: "PUT", path: "/run-plans/{plan_id}" },
   setEvalRunPlanState: { method: "POST", path: "/run-plans/{plan_id}/state" },
   runEvalRunPlan: { method: "POST", path: "/run-plans/{plan_id}/run" },
+  beginEvalRunPlanAuthorization: { method: "POST", path: "/run-plans/{plan_id}/authorization" },
+  completeEvalRunPlanAuthorization: {
+    method: "POST",
+    path: "/run-plans/{plan_id}/authorization/complete",
+  },
+  beginEvalRunPlanManualAuthorization: {
+    method: "POST",
+    path: "/run-plans/{plan_id}/run/authorization",
+  },
   deleteEvalRunPlan: { method: "DELETE", path: "/run-plans/{plan_id}" },
 } as const;
 

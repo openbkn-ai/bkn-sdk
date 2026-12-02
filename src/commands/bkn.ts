@@ -314,18 +314,34 @@ export function bknCommand(): Command {
     const listCommand = g
       .command("list <kn-id>")
       .description(`List ${name}s`)
-      .option("--branch <b>", "branch", "main")
+      .option("--branch <b>", "branch (default: main)")
+      .option("--kn-version <version>", "running, draft, or a published version number")
+      .option("--draft-revision <n>", "expected draft revision", (value: string) => BigInt(value))
       .option("--name-pattern <s>", "fuzzy name filter")
       .option("--tag <s>", "exact tag filter")
       .action(async (knId: string, opts, cmd: Command) => {
         printJson(
           await clientFrom(cmd).kn[listMethod](knId, {
-            branch: opts.branch,
+            branch: opts.knVersion === undefined ? (opts.branch ?? "main") : opts.branch,
+            knVersion:
+              opts.knVersion === "running" || opts.knVersion === "draft"
+                ? opts.knVersion
+                : opts.knVersion === undefined
+                  ? undefined
+                  : positiveInt("--kn-version")(opts.knVersion),
+            draftRevision: opts.draftRevision,
             namePattern: opts.namePattern,
             tag: opts.tag,
             ...(name === "action-type"
-              ? { operationKind: opts.operationKind, relationOperation: opts.relationOperation }
-              : {}),
+              ? {
+                  operationKind: opts.operationKind,
+                  excludeOperationKind: opts.excludeOperationKind,
+                  eventClass: opts.eventClass,
+                  relationOperation: opts.relationOperation,
+                }
+              : name === "object-type"
+                ? { kind: opts.kind, excludeKind: opts.excludeKind }
+                : {}),
           }),
           outputOptions(cmd),
         );
@@ -334,13 +350,28 @@ export function bknCommand(): Command {
       listCommand
         .option(
           "--operation-kind <kind>",
-          "filter by object, relation or tool",
-          oneOf("--operation-kind", ["object", "relation", "tool"] as const),
+          "filter by object, relation, tool or event",
+          oneOf("--operation-kind", ["object", "relation", "tool", "event"] as const),
+        )
+        .option("--event-class <id>", "filter recognition actions by event class")
+        .option(
+          "--exclude-operation-kind <kind>",
+          "exclude an operation kind",
+          oneOf("--exclude-operation-kind", ["object", "relation", "tool", "event"] as const),
         )
         .option(
           "--relation-operation <operation>",
           "filter by create or delete relation operation",
           oneOf("--relation-operation", ["create", "delete"] as const),
+        );
+    }
+    if (name === "object-type") {
+      listCommand
+        .option("--kind <kind>", "include event classes only", oneOf("--kind", ["event"] as const))
+        .option(
+          "--exclude-kind <kind>",
+          "exclude event classes",
+          oneOf("--exclude-kind", ["event"] as const),
         );
     }
     if (crud) {
@@ -571,9 +602,12 @@ Restart from the first page if pagination began with the old implicit mode.
 
   bkn
     .command("delete <kn-id>")
-    .description("Delete a knowledge network")
+    .description("Delete the entire knowledge network across all branches")
     .option("-y, --yes", "skip confirmation")
-    .option("--branch <b>", "branch (default: main)")
+    .option(
+      "--branch <b>",
+      "network lookup branch (default: main; other branches are only for networks without main)",
+    )
     .action(async (knId: string, opts, cmd: Command) => {
       printJson(await clientFrom(cmd).kn.delete(knId, { branch: opts.branch }), outputOptions(cmd));
     });
@@ -1169,6 +1203,91 @@ should be able to account for.
       if (!result.valid) process.exitCode = 1;
     });
 
+  const version = bkn
+    .command("version")
+    .description("Read, publish and manage knowledge-network versions");
+  for (const [verb, help] of [
+    ["state", "Read versioning and draft revision"],
+    ["list", "List published versions"],
+    ["history", "Read version events"],
+  ] as const) {
+    version
+      .command(`${verb} <kn-id>`)
+      .description(help)
+      .action(async (knId, _opts, cmd: Command) => {
+        printJson(await clientFrom(cmd).kn.versions(knId)[verb](), outputOptions(cmd));
+      });
+  }
+  version
+    .command("get <kn-id> <version>")
+    .description("Read one published version")
+    .action(async (knId, number, _opts, cmd: Command) => {
+      printJson(
+        await clientFrom(cmd).kn.versions(knId).get(positiveInt("version")(number)),
+        outputOptions(cmd),
+      );
+    });
+  for (const [verb, method, help] of [
+    ["publish", "publish", "Publish the draft with expected running and draft revisions"],
+    ["reset-draft", "resetDraft", "Reset the draft using its expected revision"],
+  ] as const) {
+    version
+      .command(`${verb} <kn-id>`)
+      .description(help)
+      .option("--body <json>", "request JSON")
+      .option("--body-file <path>", "read request JSON from a file")
+      .option("--idempotency-key <key>", "retry key for this operation")
+      .action(async (knId, opts, cmd: Command) => {
+        const api = clientFrom(cmd).kn.versions(knId);
+        const body = readBody(opts);
+        const result =
+          method === "publish"
+            ? await api.publish(body as Parameters<typeof api.publish>[0], opts.idempotencyKey)
+            : await api.resetDraft(
+                body as Parameters<typeof api.resetDraft>[0],
+                opts.idempotencyKey,
+              );
+        printJson(result, outputOptions(cmd));
+      });
+  }
+  const events = bkn.command("event").description("Read network events and rule checks");
+  events
+    .command("list <kn-id>")
+    .description("List event instances")
+    .option("--event-type <id>", "filter by event class")
+    .option("--status <status>", "filter by event status")
+    .option("--cursor <cursor>", "continue a result page")
+    .option("--limit <n>", "page size", positiveInt("--limit"))
+    .action(async (knId, opts, cmd: Command) => {
+      printJson(
+        await clientFrom(cmd).kn.events(knId).list({
+          event_type: opts.eventType,
+          status: opts.status,
+          cursor: opts.cursor,
+          limit: opts.limit,
+        }),
+        outputOptions(cmd),
+      );
+    });
+  events
+    .command("get <kn-id> <id>")
+    .description("Read one event instance")
+    .action(async (knId, id, _opts, cmd: Command) => {
+      printJson(await clientFrom(cmd).kn.events(knId).get(id), outputOptions(cmd));
+    });
+  events
+    .command("rule-checks <kn-id>")
+    .description("List the last checks of rule event classes")
+    .action(async (knId, _opts, cmd: Command) => {
+      printJson(await clientFrom(cmd).kn.events(knId).ruleChecks(), outputOptions(cmd));
+    });
+
+  groupChildren(version, {
+    READ: ["state", "list", "history", "get"],
+    WRITE: ["publish", "reset-draft"],
+  });
+  groupChildren(events, { READ: ["list", "get", "rule-checks"] });
+
   groupChildren(bkn, {
     GROUPS: [
       "object-type",
@@ -1179,6 +1298,8 @@ should be able to account for.
       "capability",
       "action-log",
       "action-schedule",
+      "version",
+      "event",
     ],
     READ: [
       "pull",

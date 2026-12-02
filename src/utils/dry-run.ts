@@ -164,6 +164,17 @@ export function previewRequest(input: {
       // A multipart or plain-text body stays as it is.
     }
   }
+  const path = String(input.url).split("?")[0] ?? "";
+  if (isRecord(body) && /\/knowledge-networks\/[^/]+\/evals\//.test(path)) {
+    if (isRecord(body.authorization)) body = { ...body, authorization: "<redacted>" };
+    if (path.endsWith("/authorization/complete") && isRecord(body)) {
+      body = {
+        ...body,
+        ...(Object.hasOwn(body, "code") ? { code: "<redacted>" } : {}),
+        ...(Object.hasOwn(body, "state") ? { state: "<redacted>" } : {}),
+      };
+    }
+  }
   throw new DryRunSignal({
     dryRun: true,
     method: input.method,

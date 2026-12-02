@@ -27,7 +27,8 @@ type BodyOperation =
   | "saveEvalRuleApplication"
   | "createEvalSuite"
   | "previewEvalRunSelection"
-  | "createEvalRun";
+  | "createEvalRun"
+  | "beginEvalRunAuthorization";
 
 function bodyCommand<Operation extends BodyOperation>(
   parent: Command,
@@ -134,6 +135,23 @@ export function evalCommand(): Command {
     "createEvalRun",
   );
 
+  bodyCommand(
+    command,
+    "authorize-run",
+    "Begin user authorization for a Run",
+    "beginEvalRunAuthorization",
+  );
+  networkCommand(
+    command,
+    "list-functions",
+    "List functions callable by the current user for evaluation",
+  ).action(async (knId: string, _opts, leaf: Command) => {
+    printJson(
+      await clientFrom(leaf).evals.forNetwork(knId).request("listEvalReviewedFunctions", {}),
+      outputOptions(leaf),
+    );
+  });
+
   pageLimit(
     networkCommand(command, "list-runs", "List recent Runs and their outcome counts"),
   ).action(async (knId: string, query: EvalQuery, leaf: Command) => {
@@ -173,11 +191,12 @@ export function evalCommand(): Command {
       "preview-rules",
       "preview-run",
       "list-runs",
+      "list-functions",
       "get-run",
       "run-cases",
     ],
     WRITE: ["save-rules", "create-suite"],
-    RUN: ["start-run"],
+    RUN: ["authorize-run", "start-run"],
   });
   guide(
     command,

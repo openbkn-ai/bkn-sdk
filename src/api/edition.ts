@@ -65,11 +65,11 @@ const PROFESSIONAL_ROUTES: Array<[RegExp, string]> = [
     "Capability mounts",
   ],
   [
-    /^\/api\/(?:bkn-backend|ontology-query)\/v1\/knowledge-networks\/[^/]+\/event-(?:types|classes)(\/|$)/,
+    /^\/api\/(?:bkn-backend|ontology-query)\/v1\/knowledge-networks\/[^/]+\/(?:event-(?:types|classes|stats)|events|rule-checks)(\/|$)/,
     "Event classes",
   ],
   [
-    /^\/api\/(?:bkn-backend|ontology-query)\/v1\/knowledge-networks\/[^/]+\/(?:drafts|versions)(\/|$)/,
+    /^\/api\/(?:bkn-backend|ontology-query)\/v1\/knowledge-networks\/[^/]+\/(?:drafts?|versions|versioning)(\/|$)/,
     "Drafts and versions",
   ],
 ];
