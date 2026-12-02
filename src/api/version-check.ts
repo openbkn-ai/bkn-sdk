@@ -206,7 +206,7 @@ async function readServerVersion(ctx: RequestContext): Promise<string> {
   }
 }
 
-function serverVersionOf(payload: unknown): string | undefined {
+export function serverVersionOf(payload: unknown): string | undefined {
   if (!payload || typeof payload !== "object") return undefined;
   const outer = payload as Record<string, unknown>;
   const nested =

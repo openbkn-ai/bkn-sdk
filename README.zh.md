@@ -100,6 +100,18 @@ SDK 保留缺省，本地校验与 push 完整性检查也支持该情况。
 
 import 本包无副作用；`createClient` 显式解析配置。
 
+### 平台版本号与产品版本
+
+`openbkn platform info`（以及 `bkn.platform.info()`）说明当前连的是哪个平台：版本、是否与本 SDK 匹配、产品版本（edition，即社区版、专业版或企业版）、授权状态和能力清单。它不受版本预检拦截，所以平台版本不匹配时也能用；读不到的部分（令牌被拒、旧平台、health 不可达）返回 `undefined` 并附 `versionError` / `editionError` 原因，不会抛错。CLI 命令未登录也能运行，此时产品版本显示为未知；`createClient` 仍要求令牌。
+
+```ts
+const info = await bkn.platform.info();
+info.platformVersion; info.compatible;          // 来自 GET /api/bkn-backend/v1/health
+info.edition; info.licensed; info.capabilities; // 来自 GET /api/safe/v1/capabilities
+```
+
+只依据 `edition` 与 `capabilities` 做判断；`features` 是授权文件的原始清单，仅供显示。
+
 ### 模型调用
 
 `chat` 和 `chatStream` 均支持模型名称或数字注册 ID。原有调用方式继续有效，

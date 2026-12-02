@@ -30,6 +30,7 @@ Requires Node ≥ 22.19.0.
 # Log in — attach a token, or OAuth (headless password / browser PKCE)
 openbkn auth login https://your-platform --token "$TOKEN"
 openbkn auth login https://your-platform -u <user> -p <password>   # headless OAuth
+openbkn platform info                                                # platform version, edition, capabilities
 
 # Knowledge networks
 openbkn bkn list
@@ -118,6 +119,18 @@ exported as TypeScript types. Runtime dimensions use `query.group_by`; choose it
 property refs from the definition's `query_capabilities.analysis_dimensions`.
 
 Importing the package has no side effects; `createClient` resolves config explicitly.
+
+### Platform version and edition
+
+`openbkn platform info` (and `bkn.platform.info()`) says which platform you are talking to: its version, whether that matches this SDK, its edition, licence state and capabilities. It is not blocked by the version check, so it also works against a mismatched platform, and a part it cannot read (a refused token, an old platform, health unreachable) comes back `undefined` with a `versionError` / `editionError` reason instead of throwing. The CLI command also runs signed out, reporting the edition as unknown; `createClient` still needs a token.
+
+```ts
+const info = await bkn.platform.info();
+info.platformVersion; info.compatible;       // from GET /api/bkn-backend/v1/health
+info.edition; info.licensed; info.capabilities; // from GET /api/safe/v1/capabilities
+```
+
+Decide on `edition` and `capabilities` only; `features` is the licence's raw list, for display.
 
 ### Model invocation
 

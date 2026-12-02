@@ -54,6 +54,7 @@ from .http import call, request
 from .identity import Me, me
 from .mcp import ToolResult, call_tool, tool_catalog
 from .metrics import Metric
+from .platform_info import PlatformInfo, platform_info
 from .query import Comparison, Composite, Filter, ObjectSet, Page, Sort, to_condition
 from .schema import (
     KnSchema,
@@ -96,6 +97,7 @@ __all__ = [
     "ObjectType",
     "ObjectTypeDef",
     "Page",
+    "PlatformInfo",
     "PlatformVersionError",
     "ProfessionalEditionRequired",
     "ProfessionalToolRequired",
@@ -116,6 +118,7 @@ __all__ = [
     "fingerprint",
     "me",
     "oauth",
+    "platform_info",
     "request",
     "resolve_context",
     "search",

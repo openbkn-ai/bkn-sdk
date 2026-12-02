@@ -162,6 +162,8 @@ export { resources } from "./resources/resources.js";
 export { skills } from "./resources/skills.js";
 export { functions } from "./resources/functions.js";
 export { mcp } from "./resources/mcp.js";
+export { platform } from "./resources/platform.js";
+export type { PlatformInfo } from "./api/platform.js";
 export type {
   ListMcpServerToolsOptions,
   ListMcpServersOptions,

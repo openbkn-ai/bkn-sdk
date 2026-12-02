@@ -19,6 +19,7 @@ import { evalCommand } from "./commands/eval.js";
 import { sandboxCommand } from "./commands/function.js";
 import { mcpCommand } from "./commands/mcp.js";
 import { modelCommand } from "./commands/model.js";
+import { platformCommand } from "./commands/platform.js";
 import { resourceCommand } from "./commands/resource.js";
 import { skillCommand } from "./commands/skill.js";
 import {
@@ -71,6 +72,7 @@ export function buildProgram(): Command {
   // Real commands. Registration order sets the order of help sections.
   program.addCommand(authCommand());
   program.addCommand(configCommand());
+  program.addCommand(platformCommand());
   program.addCommand(appkeyCommand());
   program.addCommand(bknCommand());
   program.addCommand(evalCommand());
