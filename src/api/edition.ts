@@ -214,15 +214,25 @@ export async function explainEditionError(
   if (isDryRun()) return err;
   const gateway = err.gateway || looksHtml(err.body);
   const pathname = typeof url === "string" ? new URL(url).pathname : url.pathname;
-  let need: EditionRequirement | undefined;
-  const code = gateway ? undefined : serverErrorCode(err.body);
-  const byCode = code && Object.hasOwn(TABLE.codes, code) ? TABLE.codes[code] : undefined;
-  if (byCode && byCode.status === err.status) need = requirement(byCode.feature, byCode.orHigher);
-  need ??= routeRequirement(pathname, method, err.status, err.body, gateway);
+  const need = requirementFor(pathname, method, err.status, err.body, gateway);
   if (!need) return err;
   const current = await platformEdition(ctx);
   if (!current || !below(current, need.required)) return err;
   return new EditionRequiredError(need.feature, err, { ...need, current });
+}
+
+/** What a refusal needs: the platform's own refusal code first, then the route. */
+function requirementFor(
+  pathname: string,
+  method: string | undefined,
+  status: number,
+  body: string,
+  gateway: boolean,
+): EditionRequirement | undefined {
+  const code = gateway ? undefined : serverErrorCode(body);
+  const byCode = code && Object.hasOwn(TABLE.codes, code) ? TABLE.codes[code] : undefined;
+  if (byCode && byCode.status === status) return requirement(byCode.feature, byCode.orHigher);
+  return routeRequirement(pathname, method, status, body, gateway);
 }
 
 /** @deprecated Kept for callers of the 404-only name; see {@link explainEditionError}. */
@@ -295,8 +305,9 @@ export async function explainProfessionalToolError(
 }
 
 /**
- * The hint a raw `call` prints on stderr when the status and path are an edition
- * gap on a platform below it; undefined otherwise. The raw status and body are
+ * The hint a raw `call` prints on stderr when a refusal is an edition gap on a
+ * platform below it, judged as {@link explainEditionError} judges it (refusal
+ * code, route, gateway page); undefined otherwise. The raw status and body are
  * left to the caller untouched.
  */
 export async function professionalCallHint(
@@ -304,11 +315,20 @@ export async function professionalCallHint(
   pathname: string,
   status: number,
   method?: string,
+  body = "",
+  contentType = "",
 ): Promise<string | undefined> {
   if (isDryRun()) return undefined;
-  const need = routeRequirement(pathname, method, status);
+  const gateway = /text\/html/i.test(contentType) || looksHtml(body);
+  const need = requirementFor(pathname, method, status, body, gateway);
   if (!need) return undefined;
   const current = await platformEdition(ctx);
   if (!current || !below(current, need.required)) return undefined;
-  return `${editionMessage(need, current).slice(0, -1)} (HTTP ${status} means the route is not part of it).`;
+  const why =
+    status === 404 && !gateway
+      ? `HTTP ${status} means the route is not part of it`
+      : gateway
+        ? `HTTP ${status} came from the gateway: the service is not deployed`
+        : `HTTP ${status}`;
+  return `${editionMessage(need, current).slice(0, -1)} (${why}).`;
 }

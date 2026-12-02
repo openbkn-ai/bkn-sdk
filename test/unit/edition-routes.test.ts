@@ -87,6 +87,22 @@ describe("edition cases shared with the Python SDK", () => {
   });
 });
 
+describe("the same cases through a raw call", () => {
+  // `openbkn call` prints the platform's answer untouched and adds a hint; the
+  // hint must agree with what the request path concludes.
+  it.each(cases.map((c) => [c.name, c] as const))("%s", async (_name, c) => {
+    platform(c);
+    const res = await rawCall(ctx, c.path, { method: c.method, data: "{}" });
+    expect(res.status).toBe(c.status);
+    expect(res.body).toBe(c.body);
+    if (!c.expect) {
+      expect(res.hint).toBeUndefined();
+      return;
+    }
+    expect(res.hint).toContain(c.expect.message.slice(0, -1));
+  });
+});
+
 describe("edition message and exit code", () => {
   it("keeps singular features grammatical", () => {
     expect(

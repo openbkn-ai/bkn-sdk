@@ -27,9 +27,10 @@ function declaresEventKind(text: string): boolean {
   if (!text.startsWith("---")) return false;
   const end = text.indexOf("\n---", 3);
   if (end === -1) return false;
-  const lines = text.slice(3, end).split("\n");
+  // CRLF files and an indented key read as `bkn validate` reads them.
+  const lines = text.slice(3, end).split(/\r?\n/);
   for (let i = 0; i < lines.length; i++) {
-    const m = (lines[i] ?? "").match(/^kinds\s*:\s*(.*)$/);
+    const m = (lines[i] ?? "").match(/^\s*kinds\s*:\s*(.*?)\s*$/);
     if (!m) continue;
     const inline = (m[1] ?? "").trim();
     if (inline) return inline.split(/[\s,[\]"']+/).includes("event");

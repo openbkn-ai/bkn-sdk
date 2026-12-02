@@ -103,6 +103,21 @@ describe("bkn push edition warning", () => {
     expect(err).toContain("1 event class");
   });
 
+  it.each([
+    ["CRLF line endings", "kinds: [event]\r\n"],
+    ["a CRLF YAML list", "kinds:\r\n  - event\r\n"],
+    ["an indented key", "  kinds: [event]\n"],
+  ])("recognises an event class written with %s", async (_name, kinds) => {
+    platform("community");
+    const text = OBJECT("late", kinds);
+    const err = await push(
+      packageDir({
+        "object_types/late.bkn": kinds.includes("\r") ? text.replaceAll(/\r?\n/g, "\r\n") : text,
+      }),
+    );
+    expect(err).toContain("1 event class");
+  });
+
   it.each(["professional", "enterprise", undefined])("stays quiet on %s", async (edition) => {
     const f = platform(edition);
     const err = await push(rich());
