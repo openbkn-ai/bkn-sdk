@@ -27,7 +27,7 @@ from typing import Any
 from urllib.parse import quote
 
 from .config import Context
-from .errors import InputError
+from .errors import InputError, ProfessionalEditionRequired
 from .http import QueryValue, request
 
 __all__ = [
@@ -184,6 +184,19 @@ def fetch_schema(ctx: Context, kn_id: str, branch: str = "main") -> KnSchema:
     object_types = request(ctx, f"{base}/object-types", query=listing)
     object_types = _object_type_details(ctx, base, branch, object_types)
     relation_types = request(ctx, f"{base}/relation-types", query=listing)
+    try:
+        metric_records = _published_metric_records(ctx, base, branch)
+    except ProfessionalEditionRequired:
+        # Object metrics are Professional: a Community platform serves no metric
+        # catalogue, so its networks are generated without metrics. The error
+        # is raised only when the platform says it is Community, so a 404 from
+        # any other platform still fails the read.
+        metric_records = []
+    return parse_schema(network, object_types, relation_types, {"entries": metric_records})
+
+
+def _published_metric_records(ctx: Context, base: str, branch: str) -> list[Mapping[str, Any]]:
+    """Every published metric record, all pages read before any is returned."""
     metric_records: list[Mapping[str, Any]] = []
     offset = 0
     while True:
@@ -213,8 +226,7 @@ def fetch_schema(ctx: Context, kn_id: str, branch: str = "main") -> KnSchema:
                 raise InputError(
                     "Object Metric V1 catalogue ended before total_count; schema is incomplete."
                 )
-            break
-    return parse_schema(network, object_types, relation_types, {"entries": metric_records})
+            return metric_records
 
 
 def _object_type_details(
