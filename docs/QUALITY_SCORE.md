@@ -153,7 +153,8 @@ Update this table as each signal changes (e.g. live-parity count as commands are
 
 - `test/unit/evals.test.ts` covers the dedicated quality Eval resource, encoded
   network/run paths, monthly scheduling, optimistic revisions, 204 responses,
-  integer precision, all five participant protocol calls, credential checks,
+  integer precision, all five participant protocol calls, JSON and SSE replies
+  with progress notifications, credential checks,
   UTF-8 payload budgets, malformed task responses, permission/conflict failures
   cancellation, rejected validation promises, and additive response fields. The backend independently checks all mounted Eval routes
   against OpenAPI. Live external-agent execution remains an integration check.

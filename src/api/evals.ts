@@ -157,6 +157,27 @@ const evalMcpReply = z.object({
     .optional(),
 });
 
+function parseEvalMcpReply(text: string): unknown {
+  try {
+    return parseBigIntJSON(text);
+  } catch (jsonError) {
+    for (const event of text.replace(/\r\n?/g, "\n").split("\n\n")) {
+      const data = event
+        .split("\n")
+        .filter((line) => line.startsWith("data:"))
+        .map((line) => line.slice(5).replace(/^ /, ""))
+        .join("\n");
+      if (!data.trim()) continue;
+      const message = parseBigIntJSON(data);
+      // Notifications can precede the response on the POST stream.
+      if (message && typeof message === "object" && "id" in message && message.id === 1) {
+        return message;
+      }
+    }
+    throw jsonError;
+  }
+}
+
 /** Participant adapter for the stateless Eval MCP endpoint. */
 export function evalParticipantApi(ctx: RequestContext) {
   const call = async <T>(
@@ -179,7 +200,7 @@ export function evalParticipantApi(ctx: RequestContext) {
           params: { name, arguments: { ...args, kn_id: knId } },
         },
         redirect: "manual",
-        responseParser: parseBigIntJSON,
+        responseParser: parseEvalMcpReply,
       }),
     );
     if (reply.error) throw new ToolError(reply.error.message, String(reply.error.code));

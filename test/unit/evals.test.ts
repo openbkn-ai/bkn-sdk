@@ -165,6 +165,38 @@ function mockParticipant(payload: unknown, status = 200) {
 }
 
 describe("external participant protocol", () => {
+  it("reads a single SSE reply or a reply after a notification", async () => {
+    const reply = '{"jsonrpc":"2.0","id":1,"result":{"structuredContent":';
+    const progress = JSON.stringify(view).replace(/}$/, ',"observation_id":9007199254740993}');
+    const bodies = [
+      `event: message\ndata: ${reply}${progress}}}\n\n`,
+      [
+        ": keep-alive",
+        "",
+        "event: message",
+        'data: {"jsonrpc":"2.0","method":"notifications/progress"}',
+        "",
+        "event: message",
+        `data: ${reply}`,
+        `data: ${progress}}}`,
+        "",
+        "",
+      ].join("\r\n"),
+    ];
+    for (const body of bodies) {
+      const fetch = vi
+        .fn()
+        .mockResolvedValue(
+          new Response(body, { headers: { "content-type": "text/event-stream" } }),
+        );
+      vi.stubGlobal("fetch", fetch);
+      await expect(evals(ctx).participant.getProgress("kn", runInput)).resolves.toEqual({
+        ...view,
+        observation_id: 9007199254740993n,
+      });
+    }
+  });
+
   it("discovers suites and preserves page/limit", async () => {
     const fetch = mockParticipant({
       entries: [
