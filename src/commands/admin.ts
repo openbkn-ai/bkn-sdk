@@ -431,7 +431,7 @@ export function adminCommand(): Command {
     .description("Fixed-condition row filtering for object queries (Enterprise)");
   guide(
     rowFilter,
-    `Enterprise edition only; Community and Professional platforms do not serve these writes.
+    `Enterprise edition only; Community and Professional platforms serve none of this group, reads included.
 Row filters only narrow rows after base query_data authorization succeeds.
 Read a snapshot first and carry its revision into apply/delete. Omit
 --expected-revision only when creating a new policy or deleting one known to be absent.`,
