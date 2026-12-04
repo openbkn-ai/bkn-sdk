@@ -27,19 +27,19 @@ bkn_osdk.call_tool(ctx, kn_id, "get_object_types", {"ids": ["…"], ...})
 
 ## 安装
 
-从 PyPI 安装。版本号跟随发布它的 SDK 版本，写成 PEP 440 形式（`v0.2.1-rc.2` 即 `0.2.1rc2`）；预发布版本须钉版本号或加 `--pre`，pip 才会装：
+0.3.0 发布后可从 PyPI 安装。版本号跟随发布它的 SDK 版本，写成 PEP 440 形式（`v0.2.1-rc.2` 即 `0.2.1rc2`）；预发布版本须钉版本号或加 `--pre`，pip 才会装：
 
 ```bash
-pip install "bkn-osdk==0.2.1"
+pip install "bkn-osdk==0.3.0"
 ```
 
 唯一依赖是 `httpx`，所以镜像构建就一行：
 
 ```dockerfile
-RUN pip install --no-cache-dir "bkn-osdk==0.2.1"
+RUN pip install --no-cache-dir "bkn-osdk==0.3.0"
 ```
 
-生成的业务包会声明它所针对的运行时小版本线（`REQUIRES_RUNTIME`，默认 `>=0.2,<0.3`），不在范围内就拒绝导入。早先 `0.1.0` 运行时生成的包声明的是 `>=0.1,<0.2`，升级时需用本运行时重新生成。
+生成的业务包会声明它所针对的运行时小版本线（`REQUIRES_RUNTIME`，默认 `>=0.3,<0.4`），不在范围内就拒绝导入。从 0.2.x 升级时，请用 0.3.0 重新生成业务包。0.2.x 生成器默认声明的范围是 `>=0.2,<0.3`。
 
 要装尚未发布的 commit，包在本仓库的子目录里，pip 可以直接寻址：
 
@@ -74,7 +74,7 @@ bkn/
   _meta.py           # 指纹、格式版本、运行时版本范围
 ```
 
-把生成的包提交进版本库，依赖钉 `bkn-osdk>=0.2,<0.3`（与生成包声明的范围一致），CI 里跑 `bkn-osdk check`：它拿线上 schema 比对指纹，漂移就非零退出，并区分 *additive*（新增对象类或属性，老代码照常）与 *breaking*（删除、改类型、改主键）。
+把生成的包提交进版本库，依赖钉 `bkn-osdk>=0.3,<0.4`（与生成包声明的范围一致），CI 里跑 `bkn-osdk check`：它拿线上 schema 比对指纹，漂移就非零退出，并区分 *additive*（新增对象类或属性，老代码照常）与 *breaking*（删除、改类型、改主键）。
 
 ## 凭据
 
