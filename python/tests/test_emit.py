@@ -88,7 +88,7 @@ def test_meta_carries_the_fingerprint_and_the_version_pair() -> None:
 
     assert 'KN_ID = "ecommerce_ops_bkn_public"' in meta
     assert f"FORMAT_VERSION = {FORMAT_VERSION}" in meta
-    assert 'REQUIRES_RUNTIME = ">=0.2,<0.3"' in meta
+    assert 'REQUIRES_RUNTIME = ">=0.3,<0.4"' in meta
     assert 'GENERATED_BY = "bkn-osdk 0.1.0"' in meta
 
 

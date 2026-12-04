@@ -16,10 +16,10 @@ a small web app that uses both:
 
 Three commands before the first script, in this order.
 
-**1. Install the SDK.** Python 3.10 or newer; its only dependency is `httpx`.
+**1. Install the SDK.** Python 3.10 or newer; its only dependency is `httpx`. After the 0.3.0 release, install it with
 
 ```bash
-pip install "bkn-osdk==0.2.1"
+pip install "bkn-osdk==0.3.0"
 ```
 
 An unreleased commit installs from this repository's `python/` subdirectory

@@ -27,7 +27,7 @@ import pytest
 
 import bkn_osdk
 from bkn_osdk import Context, HttpError, InputError, SchemaDriftError, call
-from bkn_osdk.codegen.emit import GenOptions, generate
+from bkn_osdk.codegen.emit import DEFAULT_RUNTIME_REQUIREMENT, GenOptions, generate
 from bkn_osdk.lifecycle import (
     _catalog,
     current_interaction,
@@ -460,7 +460,7 @@ def test_a_package_that_no_longer_matches_the_network_is_caught(
     from bkn_osdk import meta as meta_module
 
     meta_module.validate_package(
-        "live_bkn", 2, ">=0.2,<0.3", kn_id=kn_id, branch="main", fingerprint="0" * 64
+        "live_bkn", 2, DEFAULT_RUNTIME_REQUIREMENT, kn_id=kn_id, branch="main", fingerprint="0" * 64
     )
 
     with pytest.raises(SchemaDriftError):

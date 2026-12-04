@@ -34,6 +34,8 @@ Update this table as each signal changes (e.g. live-parity count as commands are
 
 ## CLI reliability regression coverage
 
+- Python OSDK generator tests check that the installed runtime satisfies the emitted default version range and can import the generated package.
+
 - `python/tests/test_query.py` verifies that `count()` returns a confirmed zero and raises `BknError` when the query omits its total.
 
 - `test/unit/resources.test.ts` checks typed creation exposes no lifecycle status parameter and ignores extra status properties without sending them, including `active`, `null`, `undefined`, and unsupported values. Metadata updates omit server-managed status even for unknown read values, and raw creation preserves the caller's body. Compile-time assertions keep the creation type aligned with Foundry #3374, whose public creation and update requests ignore unknown fields: new Resources start active, while metadata updates preserve lifecycle status.
