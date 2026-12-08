@@ -82,6 +82,7 @@ Requires the `openbkn` CLI from `@openbkn/bkn-sdk` (`npm install -g @openbkn/bkn
 - **3.0 rules** — a 0.2.1+ platform checks the 3.0 rules on push and names the file, section and field of each problem. Fix the file and push again. A 2.x package is read with the 2.x rules on every platform.
 - **Professional edition** — from 0.2.2 action types, event classes and capability mounts (`capabilities:`) are Professional features. A Community platform does not include them; `openbkn` commands that touch them then say the feature requires Professional.
 - **Logic properties** — a logic property is one read-only Cypher statement (`Type` and `Source Type` = `cypher`, a `**Statement**` label and one fenced `cypher` block that starts from the current instance by primary key and returns one scalar column, at most one row). The `tool` source is retired in every edition.
+- **Object Metric V1 (Professional)** — for a published aggregate across object instances, create a separate draft with `openbkn bkn object-metric create <kn-id> --body-file <definition.json>` or SDK `kn.objectMetricCreate`. Run `validate-saved` and `publish` with the same `--metric-version`. For a calculation on one object instance, use a Cypher logic property.
 - **Tools** — every toolbox or MCP tool an action references must exist on the target platform, or push fails listing the missing tools. To import the model without them, push with `--binding-policy detach` and bind the tools on the platform afterwards.
 
 ```bash
@@ -92,7 +93,7 @@ Export: `openbkn bkn pull <kn-id> [<dir>]`. More subcommands: `openbkn bkn --hel
 
 ## Validation
 
-`openbkn bkn validate <dir>` — must pass before delivery or upload. It is an offline structural check: it loads `network.bkn` and sibling `.bkn` files, checks frontmatter, ids, table shape, relation endpoints and each action's `Operation Config` (a missing one only warns, for platforms 0.2.1 and earlier), and prints counts (object types, relation types, concept groups, value types). The 3.0 declaration rules are checked by the platform on push; follow the spec to get them right the first time.
+`openbkn bkn validate <dir>` — must pass before delivery or upload. It is an offline check: it loads `network.bkn` and sibling `.bkn` files, checks frontmatter, IDs, table shape, relation endpoints, unsupported `metric` logic properties and each action's `Operation Config` (a missing one only warns, for platforms 0.2.1 and earlier), and prints counts (object types, relation types, concept groups, value types). The platform checks the full 3.0 rules on push.
 
 A `capabilities:` section in `network.bkn` never fails validation. Read `capabilities.skipped` and the warnings instead: an entry listed there binds on no platform. After `push`, the answer's `capabilities.skipped` names what this platform could not resolve.
 
