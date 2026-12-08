@@ -429,6 +429,34 @@ network | kn1
     ]);
   });
 
+  it.each([
+    [
+      "nested Meta",
+      "#### order_count\n\n**Meta**\n\n| Display Name | Type |\n|--|--|\n| Order count | metric |",
+    ],
+    [
+      "nested Source",
+      "#### order_count\n\n**Source**\n\n| Source Type | Source ID |\n|--|--|\n| metric | m1 |",
+    ],
+    ["flat table", "| Name | Type |\n|--|--|\n| order_count | metric |"],
+  ])("rejects metric logic properties in %s before upload", async (_format, section) => {
+    const dir = bkn({
+      "network.bkn": network,
+      "object_types/a.bkn": `${ot("a", "Alpha")}\n## ObjectType: Alpha\n\n### Logic Properties\n\n${section}\n`,
+    });
+    const diagnostic = /object_types\/a\.bkn:\d+:.*object-metric create/;
+    const result = validateBknDirectory(dir);
+    expect(result.valid).toBe(false);
+    expect(result.errors).toEqual([expect.stringMatching(diagnostic)]);
+
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    await expect(
+      kn({ baseUrl: "https://demo.example.com", token: "token", insecure: false }).push(dir),
+    ).rejects.toThrow(diagnostic);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
   it("accepts a cypher logic property with a fenced Statement block", () => {
     const dir = bkn({
       "network.bkn": network,

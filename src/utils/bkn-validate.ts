@@ -148,6 +148,7 @@ function validateTableSection(
   start: number,
   end: number,
   nested = false,
+  metricBindingColumn?: "Type" | "Source Type",
 ): string[] {
   const errors: string[] = [];
   const cells = (line: string): string[] =>
@@ -191,17 +192,24 @@ function validateTableSection(
     return errors;
   }
 
-  const expected = cells(lines[first] ?? "").length;
+  const header = cells(lines[first] ?? "").map((cell) => cell.trim());
+  const expected = header.length;
+  const metricColumn = metricBindingColumn ? header.indexOf(metricBindingColumn) : -1;
   const dataStart = TABLE_DIVIDER.test(separator) ? first + 2 : first + 1;
   for (let row = dataStart; row < blockEnd; row++) {
     const line = lines[row] ?? "";
+    const values = cells(line);
     if (line.includes("\\|")) {
       errors.push(
         `${rel}:${row + 1}: escaped pipe '\\|' is still a column separator to the BKN parser; replace the pipe in this cell.`,
       );
-    } else if (cells(line).length !== expected) {
+    } else if (values.length !== expected) {
       errors.push(
-        `${rel}:${row + 1}: table row has ${cells(line).length} columns; expected ${expected}. Check for a pipe or newline inside a cell.`,
+        `${rel}:${row + 1}: table row has ${values.length} columns; expected ${expected}. Check for a pipe or newline inside a cell.`,
+      );
+    } else if (values[metricColumn]?.trim().toLowerCase() === "metric") {
+      errors.push(
+        `${rel}:${row + 1}: metric logic properties are unsupported. Use cypher for a per-object value or 'openbkn bkn object-metric create' for an Object Metric V1 draft.`,
       );
     }
   }
@@ -243,7 +251,7 @@ function validateMarkdownTables(text: string, rel: string, kind: BknTableKind): 
       (line, index) => index >= start && index < end && /^####\s+/.test(line),
     );
     if (nested < 0) {
-      errors.push(...validateTableSection(lines, rel, start, end));
+      errors.push(...validateTableSection(lines, rel, start, end, false, "Type"));
       return;
     }
     const flatTable = lines.findIndex(
@@ -260,7 +268,9 @@ function validateMarkdownTables(text: string, rel: string, kind: BknTableKind): 
       const nextLabel = i < end ? /^\*\*(.+?)\*\*$/.exec(lines[i]?.trim() ?? "") : null;
       if (i < end && !nextLabel && !/^####\s+/.test(lines[i] ?? "")) continue;
       if (LOGIC_PROPERTY_TABLE_LABELS.has(label)) {
-        errors.push(...validateTableSection(lines, rel, labelStart, i, true));
+        const metricBindingColumn =
+          label === "Meta" ? "Type" : label === "Source" ? "Source Type" : undefined;
+        errors.push(...validateTableSection(lines, rel, labelStart, i, true, metricBindingColumn));
         let lastPipe = -1;
         for (let row = labelStart; row < i; row++) {
           if (!lines[row]?.trim().startsWith("|")) continue;
