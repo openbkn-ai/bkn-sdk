@@ -58,7 +58,7 @@ openbkn [--base-url <url>] [--token <tok>] [--user <id|name>] \
 - 默认输出为**人类可读表格**；`--json`（或 `--compact`）输出可被脚本解析的精确 JSON。
 - `-k/--insecure` 关闭 TLS 校验（自签名平台）。`auth login -k` 会按平台记住，之后该平台的命令无需再带；免校验只作用于该平台的请求，不碰进程全局，无需 `NODE_TLS_REJECT_UNAUTHORIZED`。
 - **以实时 `--help` 为准。** `openbkn --help` 看分组命令地图，`openbkn <group> <sub> --help` 看确切参数。**不要猜参数**。
-- 默认检查 SDK 与平台的基础版本是否一致，忽略 RC 与 build 后缀：`0.2.0` 可匹配 `0.2.0-rc.1` 或 `0.2.0-rc.2`。跨基础版本或平台报占位版本时，CLI 可显式加 `--skip-version-check`；SDK 可设 `BKN_SKIP_VERSION_CHECK=1`。
+- 默认检查 SDK 与平台的基础版本是否一致，忽略 RC 与 build 后缀：`0.2.0` 可匹配 `0.2.0-rc.1` 或 `0.2.0-rc.2`。版本不一致时先按报错安装同一基础版本的 SDK（`npm install -g @openbkn/bkn-sdk@<平台基础版本>`）；登录报 `Login was not saved` 也是这个原因，装好后重新登录。没有配套 SDK 的开发版平台，经用户同意后 CLI 才可加 `--skip-version-check`、SDK 设 `BKN_SKIP_VERSION_CHECK=1`，此时没有兼容保证。
 
 ## 认证（凭据按平台/用户分层存于 `~/.bkn/`，可用 `BKN_CONFIG_DIR` 覆盖）
 

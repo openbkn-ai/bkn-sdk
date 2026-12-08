@@ -24,6 +24,32 @@ npm install @openbkn/bkn-sdk
 
 Requires Node ≥ 22.19.0.
 
+## Version compatibility
+
+An SDK release works with the platform release of the same version. Before its first business
+request, the SDK reads the platform's health endpoint and compares base versions, ignoring
+prerelease and build suffixes: SDK `0.2.1` works with platform `0.2.1`, `0.2.1-rc.2` or
+`0.2.1-<build>`, and not with `0.2.0` or `0.2.2`. Before 1.0, a patch release is not assumed to
+be compatible with another; no wider range is promised.
+
+1. **Find the platform version.** `openbkn platform info` prints it and works signed out and
+   against a mismatched platform. It is also `ServerVersion` in
+   `GET /api/bkn-backend/v1/health`.
+2. **Install the SDK of that base version.** For a platform reporting `0.2.1-<build>`:
+   `npm install -g @openbkn/bkn-sdk@0.2.1`. Each platform release has an SDK release of the same
+   version on npm. The `latest` tag is the newest stable release, and `rc` is the release
+   candidate for the next one, which matches a platform RC of the same base version.
+3. **Log in again.** Signing in and the version check are separate steps: the credential is
+   accepted first, then the platform version is checked, and on a mismatch the login fails with
+   `Login was not saved` and nothing is stored.
+
+A platform built from a development branch or modified source reports the version it is heading
+toward, for which there may be no SDK release yet. That combination is not supported. Use the
+SDK from the same source revision, or upgrade the platform to a release. If you have tested the
+operations you rely on, `--skip-version-check` (CLI) or `BKN_SKIP_VERSION_CHECK=1` (CLI and
+library) sends requests anyway, without any compatibility guarantee; the default check stays on.
+Do not change the version a platform reports to get past the check.
+
 ## CLI
 
 ```bash
@@ -195,13 +221,9 @@ const bkn = await createAuthenticatedClient({
 const networks = await bkn.kn.list({ limit: 10 });
 ```
 
-Before the first business request to a platform, the SDK reads its health endpoint and checks
-that the base SemVer version matches its own, ignoring prerelease and build suffixes. For example,
-SDK `0.2.0` matches platform `0.2.0-rc.1` and `0.2.0-rc.2`. A mismatch stops the business request
-with an error naming both versions. Set
-`BKN_SKIP_VERSION_CHECK=1` to send the request anyway — for a deployment that reports a placeholder
-or a different base version. It is the environment variable that serves a
-library caller; the CLI has `--skip-version-check` as well.
+Before the first business request to a platform, the SDK checks that the platform's base version
+matches its own; a mismatch stops the request with an error naming both versions and the SDK to
+install. See [Version compatibility](#version-compatibility).
 
 Dynamic-data responses (including Vega and ontology queries) may contain native
 `bigint` values for integers outside JavaScript's safe range. Serialize such a result with the exported

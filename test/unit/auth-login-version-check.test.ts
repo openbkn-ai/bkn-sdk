@@ -91,6 +91,20 @@ describe("auth login platform-version preflight", () => {
     expect(auth.status()).toEqual({ hasToken: false });
   });
 
+  it("says a mismatched login was not saved after a password sign-in (#206)", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response(JSON.stringify({ ServerVersion: "0.1.4-dev.1" }))),
+    );
+    vi.mocked(credentialDeviceLogin).mockResolvedValue({ accessToken: "t" } satisfies OAuthTokens);
+
+    await expect(login(["-u", "alice", "-p", "secret"])).rejects.toThrow(
+      /^Login was not saved: SDK version .* is incompatible with platform version 0\.1\.4-dev\.1\..*@openbkn\/bkn-sdk@0\.1\.4\)/,
+    );
+    expect(credentialDeviceLogin).toHaveBeenCalledOnce();
+    expect(auth.status()).toEqual({ hasToken: false });
+  });
+
   it.each([
     ["password", ["-u", "alice", "-p", "secret"], credentialDeviceLogin],
     ["browser", ["--no-browser"], deviceLogin],

@@ -19,6 +19,25 @@ npm install @openbkn/bkn-sdk
 
 需要 Node ≥ 22.19.0。
 
+## 版本配套
+
+SDK 与同一版本号的平台配套使用。首次发送业务请求前，SDK 会读取平台的 health 接口，比较双方的基础版本，
+忽略 RC 与 build 后缀：SDK `0.2.1` 可连接平台 `0.2.1`、`0.2.1-rc.2` 或 `0.2.1-<build>`，
+不能连接 `0.2.0` 或 `0.2.2`。1.0 之前，不同 patch 版本不视为兼容，也不承诺更宽的兼容范围。
+
+1. **查平台版本。** `openbkn platform info` 会显示平台版本，未登录、版本不匹配时也能用；
+   也可以看 `GET /api/bkn-backend/v1/health` 返回的 `ServerVersion`。
+2. **安装同一基础版本的 SDK。** 平台报 `0.2.1-<build>` 时：`npm install -g @openbkn/bkn-sdk@0.2.1`。
+   每个平台正式版在 npm 上都有同版本号的 SDK。`latest` 标签是最新正式版，`rc` 是下一个版本的候选版，
+   与同一基础版本的平台 RC 配套。
+3. **重新登录。** 登录分两步：先认证，再检查平台版本。版本不匹配时登录失败，
+   报 `Login was not saved`，不保存任何凭据。
+
+从开发分支或改过的源码构建的平台，报的是它将要发布的版本，这个版本可能还没有对应的 SDK。
+这种组合不在支持范围内：请使用同一源码版本的 SDK，或把平台升级到正式版。
+已经验证过所需操作的，可以用 `--skip-version-check`（CLI）或 `BKN_SKIP_VERSION_CHECK=1`（CLI 和库）照常发送请求，
+但没有任何兼容性保证；默认检查始终开启。不要通过修改平台上报的版本号来绕过检查。
+
 ## CLI
 
 ```bash
@@ -170,11 +189,8 @@ const bkn = await createAuthenticatedClient({
 const networks = await bkn.kn.list({ limit: 10 });
 ```
 
-首次向某个平台发送业务请求前，SDK 会读取 health 接口，比较双方的基础 SemVer 版本，
-忽略 RC 与 build 后缀。例如 SDK `0.2.0` 可匹配平台 `0.2.0-rc.1` 和 `0.2.0-rc.2`。
-基础版本不一致时停止业务请求，错误信息里同时给出两边的版本。
-设 `BKN_SKIP_VERSION_CHECK=1` 可照常发送，用于平台报占位版本号或需要跨基础版本调用的情况。库调用方用这个环境变量，
-CLI 另有 `--skip-version-check`。
+首次向某个平台发送业务请求前，SDK 会检查平台的基础版本是否与自己一致；不一致时停止请求，
+错误信息里给出两边的版本和应安装的 SDK。详见[版本配套](#版本配套)。
 
 Vega 和本体查询等动态数据响应中，超出 JavaScript 安全整数范围的值可能是原生 `bigint`。
 序列化这类结果时，请使用导出的 `stringifyBigIntJSON()`，不要使用原生
