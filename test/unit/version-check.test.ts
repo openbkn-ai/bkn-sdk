@@ -96,6 +96,19 @@ describe("platform version preflight", () => {
     expect(new URL(String(fetch.mock.calls[0]?.[0])).pathname).toBe("/api/bkn-backend/v1/health");
   });
 
+  it("names the npm version to install without the platform's build suffix (#206)", async () => {
+    vi.stubGlobal("fetch", route("0.1.4-main.20261024.sha1234567"));
+
+    const message = String(((await request(ctx(), "/api/x").catch((r) => r)) as Error).message);
+    expect(message).toContain("npm install -g @openbkn/bkn-sdk@0.1.4)");
+    expect(message).not.toContain("bkn-sdk@0.1.4-main");
+    // A development build may have no SDK release: the error points at the guidance, and the
+    // switch stays an explicit choice rather than the default.
+    expect(message).toContain("https://github.com/openbkn-ai/bkn-sdk#version-compatibility");
+    expect(message).toContain("--skip-version-check");
+    expect(message).not.toMatch(/^Login/);
+  });
+
   it.each(["1", "true", "yes", " YES "])(
     "skips the preflight when BKN_SKIP_VERSION_CHECK is %j",
     async (value) => {
