@@ -141,6 +141,7 @@ describe("edition tags", () => {
     "bkn version",
     "bkn event",
     "bkn object-metric",
+    "vega resource preview",
   ];
   const ENTERPRISE = ["admin row-filter"];
 

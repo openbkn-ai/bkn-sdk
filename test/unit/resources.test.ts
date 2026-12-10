@@ -31,6 +31,7 @@ import type {
 import { resources } from "../../src/resources/resources.js";
 import type { RequestContext } from "../../src/types.js";
 import { HttpError, InputError } from "../../src/utils/errors.js";
+import { Decimal } from "../../src/utils/json-bigint.js";
 import { verifiedContext } from "../setup/verified-context.js";
 
 const ctx = verifiedContext<RequestContext>({
@@ -46,6 +47,25 @@ function mockFetch(body: unknown = { entries: [], total_count: 0 }): typeof fetc
   vi.stubGlobal("fetch", fn);
   return fn as unknown as typeof fetch;
 }
+
+function delayedResponse(
+  signal: AbortSignal | null | undefined,
+  delayMs: number,
+  response: Response,
+) {
+  return new Promise<Response>((resolve, reject) => {
+    const timer = setTimeout(() => resolve(response), delayMs);
+    signal?.addEventListener(
+      "abort",
+      () => {
+        clearTimeout(timer);
+        reject(signal.reason);
+      },
+      { once: true },
+    );
+  });
+}
+
 function resourceFixture(overrides: Record<string, unknown> = {}) {
   return {
     id: "r-1",
@@ -91,6 +111,325 @@ describe("ResourceLocalStatus", () => {
   });
 });
 
+describe("Custom SQL logical views", () => {
+  const definition = {
+    query_format: "sql" as const,
+    query: "SELECT id, SUBSTR(order_no, 1, 2) AS region FROM {{orders}}",
+  };
+  const create: CreateResourceRequest = {
+    category: "logical_view",
+    logicalType: "query",
+    name: "regions",
+    catalogId: "c-1",
+    logicalViewDefinition: definition,
+  };
+
+  it("creates views without a client-supplied output schema", async () => {
+    const fetchMock = mockFetch({ id: "r-1" });
+    const logicalViewDefinition = { ...definition, source_resource_ids: ["stale-source"] };
+    await resources(ctx).create({ ...create, logicalViewDefinition });
+    expect(JSON.parse(firstCall(fetchMock)[1].body as string)).toEqual({
+      category: "logical_view",
+      logical_type: "query",
+      name: "regions",
+      catalog_id: "c-1",
+      logical_view_definition: definition,
+    });
+  });
+
+  it("omits built-in status from the external SQL view create request", async () => {
+    const fetchMock = mockFetch({ id: "r-1" });
+    const draft = { ...create, builtIn: true };
+
+    await resources(ctx).create(draft);
+
+    expect(JSON.parse(firstCall(fetchMock)[1].body as string)).not.toHaveProperty("built_in");
+  });
+
+  it.each(["POST", "PUT"] as const)("waits for query view validation on %s", async (method) => {
+    vi.useFakeTimers();
+    try {
+      const current = resourceFixture({
+        category: "logical_view",
+        logical_type: "query",
+        logical_view_definition: definition,
+      });
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async (_url: string, init: RequestInit) => {
+          if (init.method === "GET") return Response.json({ entries: [current] });
+          expect(init.method).toBe(method);
+          const response =
+            method === "POST"
+              ? Response.json({ id: current.id }, { status: 201 })
+              : new Response(null, { status: 204 });
+          return delayedResponse(init.signal, 60_000, response);
+        }),
+      );
+
+      const write =
+        method === "POST"
+          ? resources(ctx).create(create)
+          : resources(ctx).update(current.id, { name: "renamed" });
+      const result = write.catch((error: unknown) => error);
+
+      await vi.advanceTimersByTimeAsync(60_000);
+      await expect(result).resolves.toEqual(method === "POST" ? { id: current.id } : undefined);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it.each([
+    { ...definition, query: " " },
+    { query_format: "dsl", query: { resource_id: "orders" } },
+    { ...definition, source_resource_id: "orders" },
+    { ...definition, filter_condition: { operation: "true" } },
+  ])("rejects malformed SQL definitions before writing", async (invalid) => {
+    const fetchMock = mockFetch();
+    await expect(
+      resources(ctx).create({ ...create, logicalViewDefinition: invalid } as CreateResourceRequest),
+    ).rejects.toThrow(InputError);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("rejects an attempted SQL schema override", async () => {
+    const fetchMock = mockFetch();
+    await expect(
+      resources(ctx).create({
+        ...create,
+        schemaDefinition: [],
+      } as unknown as CreateResourceRequest),
+    ).rejects.toThrow("infers schemaDefinition");
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { name: "renamed" },
+    {
+      logicalViewDefinition: {
+        ...definition,
+        query: "SELECT id FROM {{archive}}",
+        source_resource_ids: ["orders"],
+      },
+    },
+  ])(
+    "preserves the effective SQL, omits stale output schema and uses the read version",
+    async (patch) => {
+      const current = resourceFixture({
+        category: "logical_view",
+        logical_type: "query",
+        logical_view_definition: { ...definition, source_resource_ids: ["stale-source"] },
+        schema_definition: [{ name: "region", type: "string" }],
+        source_resources: [{ id: "orders", name: "Orders" }],
+      });
+      const f = vi.fn(
+        async (_url: string, init: RequestInit) =>
+          new Response(
+            JSON.stringify(init.method === "PUT" ? {} : { entries: [current], total_count: 1 }),
+          ),
+      );
+      vi.stubGlobal("fetch", f);
+      await resources(ctx).update("r-1", patch);
+      const body = JSON.parse(f.mock.calls[1]![1].body as string);
+      expect(body.logical_view_definition).toEqual({
+        ...definition,
+        query: patch.logicalViewDefinition?.query ?? definition.query,
+      });
+      expect(body.expected_update_time).toBe(2);
+      expect(body).not.toHaveProperty("schema_definition");
+      expect(body).not.toHaveProperty("source_resources");
+    },
+  );
+
+  it("previews edits with a typed output schema even when nothing matches", async () => {
+    const preview = {
+      entries: [],
+      schema_definition: [{ name: "region", type: "string", filterable: true }],
+    };
+    const fetchMock = mockFetch(preview);
+    const draft = {
+      id: "r-1",
+      catalog_id: "c-1",
+      category: "logical_view" as const,
+      logical_type: "query" as const,
+      logical_view_definition: { ...definition, source_resource_ids: ["stale-source"] },
+      name: "Edited view",
+      tags: ["draft"],
+      enabled: false,
+      description: "Draft description",
+      index_config: { primary_key_fields: ["region"] },
+    };
+    await expect(
+      resources(ctx).preview({ ...draft, expected_update_time: 1, schema_definition: null }),
+    ).resolves.toEqual(preview);
+    const [url, init] = firstCall(fetchMock);
+    expect(new URL(url).pathname).toBe("/api/vega-backend/v1/resources/preview");
+    expect(init.method).toBe("POST");
+    expect(JSON.parse(init.body as string)).toEqual({
+      ...draft,
+      logical_view_definition: definition,
+      expected_update_time: 1,
+    });
+  });
+
+  it("preserves binary metadata and JSON null in preview rows", async () => {
+    const preview = {
+      schema_definition: [
+        { name: "payload", type: "binary" },
+        { name: "properties", type: "json" },
+      ],
+      entries: [{ payload: { mode: "metadata", byte_length: 2 }, properties: null }],
+    };
+    mockFetch(preview);
+    await expect(
+      resources(ctx).preview({
+        catalog_id: "c-1",
+        category: "logical_view",
+        logical_type: "query",
+        logical_view_definition: {
+          query_format: "sql",
+          query: "SELECT payload, properties FROM {{orders}}",
+        },
+      }),
+    ).resolves.toEqual(preview);
+  });
+
+  it("preserves exact fractional preview values when requested", async () => {
+    const value = "1234567890123456.78";
+    const body = `{"schema_definition":[{"name":"amount","type":"decimal"}],"entries":[{"amount":${value}}]}`;
+    const fetchMock = vi.fn(
+      async (_url: string, _init: RequestInit) => new Response(body, { status: 200 }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    const draft = {
+      catalog_id: "c-1",
+      category: "logical_view" as const,
+      logical_type: "query" as const,
+      logical_view_definition: {
+        query_format: "sql" as const,
+        query: "SELECT amount FROM {{orders}}",
+      },
+    };
+
+    const ordinary = await resources(ctx).preview(draft);
+    expect(ordinary.entries[0]?.amount).toBe(Number(value));
+
+    const exact = await resources(ctx).preview(draft, { preciseNumbers: true });
+    const amount = exact.entries[0]?.amount;
+    expect(amount).toBeInstanceOf(Decimal);
+    expect(String(amount)).toBe(value);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    for (const [, init] of fetchMock.mock.calls) {
+      expect(JSON.parse(init.body as string)).toEqual(draft);
+    }
+  });
+
+  it("preserves a column named __proto__ in preview rows", async () => {
+    const preview = {
+      schema_definition: [{ name: "__proto__", type: "string" }],
+      entries: [{ ["__proto__"]: "sample" }],
+    };
+    mockFetch(preview);
+
+    const result = await resources(ctx).preview({
+      catalog_id: "c-1",
+      category: "logical_view",
+      logical_type: "query",
+      logical_view_definition: {
+        query_format: "sql",
+        query: "SELECT order_no AS __proto__ FROM {{orders}}",
+      },
+    });
+
+    expect(result).toEqual(preview);
+    expect(Object.hasOwn(result.entries[0]!, "__proto__")).toBe(true);
+  });
+
+  it("waits for both server-side preview queries", async () => {
+    vi.useFakeTimers();
+    try {
+      const preview = { schema_definition: [{ name: "region", type: "string" }], entries: [] };
+      vi.stubGlobal(
+        "fetch",
+        vi.fn((_url: string, init: RequestInit) =>
+          delayedResponse(init.signal, 120_000, Response.json(preview)),
+        ),
+      );
+
+      const result = resources(ctx)
+        .preview({
+          catalog_id: "c-1",
+          category: "logical_view",
+          logical_type: "query",
+          logical_view_definition: definition,
+        })
+        .catch((error: unknown) => error);
+
+      await vi.advanceTimersByTimeAsync(120_000);
+      await expect(result).resolves.toEqual(preview);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("propagates the preview concurrency error without replaying the POST", async () => {
+    const body = JSON.stringify({ error_code: "VegaBackend.Query.ConcurrencyLimitExceeded" });
+    const fetchMock = vi.fn(async () => new Response(body, { status: 429 }));
+    vi.stubGlobal("fetch", fetchMock);
+    await expect(
+      resources(ctx).preview({
+        catalog_id: "c-1",
+        category: "logical_view",
+        logical_type: "query",
+        logical_view_definition: definition,
+      }),
+    ).rejects.toMatchObject({ name: "HttpError", status: 429, body });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("rejects unsupported resource drafts and explicit SQL schemas before sending", async () => {
+    const fetchMock = mockFetch({});
+    const draft = {
+      catalog_id: "c-1",
+      category: "logical_view" as const,
+      logical_type: "query" as const,
+      logical_view_definition: definition,
+    };
+    await expect(resources(ctx).preview({ ...draft, catalog_id: "" })).rejects.toThrow(
+      /catalog_id/,
+    );
+    // @ts-expect-error runtime callers can submit resource categories other than logical views
+    await expect(resources(ctx).preview({ ...draft, category: "file" })).rejects.toThrow(
+      /query logical views/,
+    );
+    // @ts-expect-error SQL previews infer their output schema
+    await expect(resources(ctx).preview({ ...draft, schema_definition: [] })).rejects.toThrow(
+      /infers/,
+    );
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("reads the current source names and keeps unresolved sources by ID", async () => {
+    const sources = [{ id: "orders", name: "Current orders" }, { id: "archive" }];
+    mockFetch({
+      entries: [
+        resourceFixture({
+          category: "logical_view",
+          logical_type: "query",
+          logical_view_definition: definition,
+          source_resources: sources,
+        }),
+      ],
+    });
+    const result = await resources(ctx).get("r-1");
+    expect(result.entries[0]?.source_resources).toEqual(sources);
+    expectTypeOf<Resource["source_resources"]>().toEqualTypeOf<
+      { id: string; name?: string }[] | undefined
+    >();
+  });
+});
+
 describe("listResources", () => {
   it("keeps summary responses forward-compatible without exposing detail-field types", async () => {
     expectTypeOf<ResourceSummary["source_metadata"]>().toEqualTypeOf<unknown>();
@@ -99,6 +438,7 @@ describe("listResources", () => {
     expectTypeOf<ResourceSummary["row_count"]>().toEqualTypeOf<unknown>();
     expectTypeOf<ResourceSummary["estimated_row_count"]>().toEqualTypeOf<unknown>();
     expectTypeOf<ResourceSummary["logical_view_definition"]>().toEqualTypeOf<unknown>();
+    expectTypeOf<ResourceSummary["source_resources"]>().toEqualTypeOf<unknown>();
 
     mockFetch({
       entries: [

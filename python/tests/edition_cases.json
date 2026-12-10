@@ -552,6 +552,15 @@
     }
   },
   {
+    "name": "generic resource preview 501 preserves backend detail",
+    "method": "POST",
+    "path": "/api/vega-backend/v1/resources/preview",
+    "status": 501,
+    "body": "{\"error_code\": \"Public.NotImplemented\", \"description\": \"x\"}",
+    "edition": "community",
+    "expect": null
+  },
+  {
     "name": "vega 501 with another code is not an edition",
     "method": "POST",
     "path": "/api/vega-backend/v1/resources",

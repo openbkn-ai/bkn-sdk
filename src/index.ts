@@ -307,6 +307,10 @@ export type {
 export type {
   BatchResourcesResponse,
   CreateResourceRequest,
+  SQLQueryViewDefinition,
+  ResourcePreview,
+  PreviewResourceOptions,
+  PreviewResourceRequest,
   DeleteResourceOptions,
   ListResourcesOptions,
   ListResourcesResponse,

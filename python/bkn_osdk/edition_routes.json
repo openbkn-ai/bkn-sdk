@@ -208,7 +208,7 @@
       "feature": "Eval"
     },
     {
-      "pattern": "^/api/vega-backend/v1/resources(/|$)",
+      "pattern": "^/api/vega-backend/v1/resources(?:$|/(?!preview/?$))",
       "feature": "API resources and logical views",
       "statuses": [
         501
