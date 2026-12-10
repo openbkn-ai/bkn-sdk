@@ -433,8 +433,30 @@ export interface PreviewResourceOptions {
   preciseNumbers?: boolean;
 }
 
+const SQLQueryViewProperty = z.object({
+  name: z.string().min(1),
+  type: z.string().min(1),
+  filterable: z.boolean(),
+  display_name: z.string().optional(),
+  description: z.string().optional(),
+});
+export type SQLQueryViewProperty = z.infer<typeof SQLQueryViewProperty>;
+
+const SQLQueryViewSchema = z.array(SQLQueryViewProperty).min(1);
+
+/** Only the output identity and editable field metadata belong in a SQL view write. */
+export function parseSQLQueryViewSchema(schema: unknown): SQLQueryViewProperty[] {
+  const parsed = SQLQueryViewSchema.safeParse(schema);
+  if (!parsed.success) {
+    throw new InputError(
+      "SQL query views require a non-empty schemaDefinition from preview with name, type, and boolean filterable for each field",
+    );
+  }
+  return parsed.data;
+}
+
 const ResourcePreview = z.object({
-  schema_definition: z.array(ResourcePropertySchema),
+  schema_definition: z.array(ResourcePropertySchema.and(SQLQueryViewProperty)).min(1),
   // Validate the row shape without rebuilding its keys. SQL aliases can be any supported name.
   entries: z.array(
     z.custom<Record<string, unknown>>(
@@ -522,7 +544,8 @@ export type CreateResourceRequest =
       sourceIdentifier?: never;
       sourceMetadata?: never;
       logicalViewDefinition: SQLQueryViewDefinition;
-      schemaDefinition?: never;
+      /** The ordered columns returned by preview, with any desired field metadata edits. */
+      schemaDefinition: SQLQueryViewProperty[];
     });
 
 export async function createResource(
@@ -556,6 +579,7 @@ export async function createResource(
     }
   }
   let logicalViewDefinition = req.logicalViewDefinition;
+  let schemaDefinition = req.schemaDefinition;
   if (req.category === "logical_view") {
     if (req.logicalType !== "derived" && req.logicalType !== "query") {
       throw new InputError("logicalType must be derived or query for logical_view resources");
@@ -571,9 +595,7 @@ export async function createResource(
     }
     if (req.logicalType === "query") {
       logicalViewDefinition = parseSQLQueryViewDefinition(req.logicalViewDefinition);
-      if (req.schemaDefinition !== undefined) {
-        throw new InputError("Vega infers schemaDefinition for query views");
-      }
+      schemaDefinition = parseSQLQueryViewSchema(req.schemaDefinition);
     } else {
       if (
         !req.logicalViewDefinition ||
@@ -620,7 +642,7 @@ export async function createResource(
     ...(req.schema !== undefined ? { schema: req.schema } : {}),
     ...(req.sourceIdentifier !== undefined ? { source_identifier: req.sourceIdentifier } : {}),
     ...(req.sourceMetadata !== undefined ? { source_metadata: req.sourceMetadata } : {}),
-    ...(req.schemaDefinition !== undefined ? { schema_definition: req.schemaDefinition } : {}),
+    ...(schemaDefinition !== undefined ? { schema_definition: schemaDefinition } : {}),
     ...(req.indexConfig !== undefined ? { index_config: req.indexConfig } : {}),
     ...(logicalViewDefinition !== undefined
       ? { logical_view_definition: logicalViewDefinition }
@@ -641,6 +663,7 @@ export interface UpdateResourceOptions {
   name?: string;
   tags?: string[];
   description?: string;
+  /** SQL query view updates require the ordered columns returned by preview. */
   schemaDefinition?: ResourcePropertyUpdate[];
   indexConfig?: ResourceIndexConfig;
   logicalViewDefinition?: unknown;
@@ -704,14 +727,12 @@ function resourceUpdateBody(
   patch: UpdateResourceOptions,
 ): Record<string, unknown> {
   let definition = patch.logicalViewDefinition ?? current.logical_view_definition;
+  let schemaDefinition: ResourceProperty[] | undefined = patch.schemaDefinition;
   const queryView = current.category === "logical_view" && current.logical_type === "query";
   if (queryView) {
     definition = parseSQLQueryViewDefinition(definition);
-    if (patch.schemaDefinition !== undefined) {
-      throw new InputError("Vega infers schemaDefinition for query views");
-    }
+    schemaDefinition = parseSQLQueryViewSchema(schemaDefinition);
   }
-  let schemaDefinition: ResourceProperty[] | undefined = patch.schemaDefinition;
   if (
     schemaDefinition === undefined &&
     (current.category === "dataset" || (current.category === "logical_view" && !queryView))

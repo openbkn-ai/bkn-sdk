@@ -24,8 +24,10 @@ import type {
   CreateResourceRequest,
   ResourceIndexConfig,
   ResourceLocalStatus,
+  ResourcePreview,
   ResourceProperty,
   ResourcePropertyUpdate,
+  SQLQueryViewProperty,
   UpdateResourceOptions,
 } from "../../src/index.js";
 import { resources } from "../../src/resources/resources.js";
@@ -116,24 +118,54 @@ describe("Custom SQL logical views", () => {
     query_format: "sql" as const,
     query: "SELECT id, SUBSTR(order_no, 1, 2) AS region FROM {{orders}}",
   };
+  const schemaDefinition = [
+    { name: "id", type: "integer", filterable: true },
+    {
+      name: "region",
+      type: "string",
+      display_name: "Region code",
+      description: "Prefix of the order number",
+      filterable: false,
+    },
+  ];
   const create: CreateResourceRequest = {
     category: "logical_view",
     logicalType: "query",
     name: "regions",
     catalogId: "c-1",
     logicalViewDefinition: definition,
+    schemaDefinition,
   };
 
-  it("creates views without a client-supplied output schema", async () => {
+  it("creates views with the previewed schema in order and drops read-only property details", async () => {
+    expectTypeOf<ResourcePreview["schema_definition"][number]>().toExtend<SQLQueryViewProperty>();
+    mockFetch({
+      schema_definition: schemaDefinition.map((property) => ({
+        ...property,
+        original_name: "read-only name",
+      })),
+      entries: [],
+    });
+    const preview = await resources(ctx).preview({
+      catalog_id: "c-1",
+      category: "logical_view",
+      logical_type: "query",
+      logical_view_definition: definition,
+    });
     const fetchMock = mockFetch({ id: "r-1" });
     const logicalViewDefinition = { ...definition, source_resource_ids: ["stale-source"] };
-    await resources(ctx).create({ ...create, logicalViewDefinition });
+    await resources(ctx).create({
+      ...create,
+      logicalViewDefinition,
+      schemaDefinition: preview.schema_definition,
+    });
     expect(JSON.parse(firstCall(fetchMock)[1].body as string)).toEqual({
       category: "logical_view",
       logical_type: "query",
       name: "regions",
       catalog_id: "c-1",
       logical_view_definition: definition,
+      schema_definition: schemaDefinition,
     });
   });
 
@@ -170,7 +202,7 @@ describe("Custom SQL logical views", () => {
       const write =
         method === "POST"
           ? resources(ctx).create(create)
-          : resources(ctx).update(current.id, { name: "renamed" });
+          : resources(ctx).update(current.id, { name: "renamed", schemaDefinition });
       const result = write.catch((error: unknown) => error);
 
       await vi.advanceTimersByTimeAsync(60_000);
@@ -193,54 +225,94 @@ describe("Custom SQL logical views", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it("rejects an attempted SQL schema override", async () => {
+  it.each([
+    undefined,
+    null,
+    [],
+    [{ name: "id", type: "integer" }],
+    [{ name: "id", filterable: false }],
+    [{ name: "id", type: "integer", filterable: false, description: false }],
+  ])("rejects an absent or malformed SQL view schema before create", async (invalid) => {
     const fetchMock = mockFetch();
     await expect(
       resources(ctx).create({
         ...create,
-        schemaDefinition: [],
+        schemaDefinition: invalid,
       } as unknown as CreateResourceRequest),
-    ).rejects.toThrow("infers schemaDefinition");
+    ).rejects.toThrow(/schemaDefinition/);
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it.each([
-    { name: "renamed" },
+    { name: "renamed", schemaDefinition },
     {
       logicalViewDefinition: {
         ...definition,
         query: "SELECT id FROM {{archive}}",
         source_resource_ids: ["orders"],
       },
+      schemaDefinition: [schemaDefinition[0]!],
     },
-  ])(
-    "preserves the effective SQL, omits stale output schema and uses the read version",
-    async (patch) => {
-      const current = resourceFixture({
-        category: "logical_view",
-        logical_type: "query",
-        logical_view_definition: { ...definition, source_resource_ids: ["stale-source"] },
-        schema_definition: [{ name: "region", type: "string" }],
-        source_resources: [{ id: "orders", name: "Orders" }],
-      });
-      const f = vi.fn(
-        async (_url: string, init: RequestInit) =>
-          new Response(
-            JSON.stringify(init.method === "PUT" ? {} : { entries: [current], total_count: 1 }),
-          ),
-      );
-      vi.stubGlobal("fetch", f);
-      await resources(ctx).update("r-1", patch);
-      const body = JSON.parse(f.mock.calls[1]![1].body as string);
-      expect(body.logical_view_definition).toEqual({
-        ...definition,
-        query: patch.logicalViewDefinition?.query ?? definition.query,
-      });
-      expect(body.expected_update_time).toBe(2);
-      expect(body).not.toHaveProperty("schema_definition");
-      expect(body).not.toHaveProperty("source_resources");
-    },
-  );
+  ])("sends the explicitly confirmed schema and uses the read version", async (patch) => {
+    const current = resourceFixture({
+      category: "logical_view",
+      logical_type: "query",
+      logical_view_definition: { ...definition, source_resource_ids: ["stale-source"] },
+      schema_definition: [{ name: "region", type: "string" }],
+      source_resources: [{ id: "orders", name: "Orders" }],
+    });
+    const f = vi.fn(
+      async (_url: string, init: RequestInit) =>
+        new Response(
+          JSON.stringify(init.method === "PUT" ? {} : { entries: [current], total_count: 1 }),
+        ),
+    );
+    vi.stubGlobal("fetch", f);
+    await resources(ctx).update("r-1", patch);
+    const body = JSON.parse(f.mock.calls[1]![1].body as string);
+    expect(body.logical_view_definition).toEqual({
+      ...definition,
+      query: patch.logicalViewDefinition?.query ?? definition.query,
+    });
+    expect(body.expected_update_time).toBe(2);
+    expect(body.schema_definition).toEqual(patch.schemaDefinition);
+    expect(body).not.toHaveProperty("source_resources");
+  });
+
+  it("requires explicit schema confirmation on update rather than reusing the read schema", async () => {
+    const fetchMock = mockFetch({
+      entries: [
+        resourceFixture({
+          category: "logical_view",
+          logical_type: "query",
+          logical_view_definition: definition,
+          schema_definition: schemaDefinition,
+        }),
+      ],
+    });
+    await expect(resources(ctx).update("r-1", { name: "renamed" })).rejects.toThrow(
+      /schemaDefinition/,
+    );
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(firstCall(fetchMock)[1].method).toBe("GET");
+  });
+
+  it("returns a save-time schema mismatch without replaying or replacing the confirmed schema", async () => {
+    const body = JSON.stringify({ error_code: "VegaBackend.LogicalView.SchemaMismatch" });
+    const fetchMock = vi.fn(async () => new Response(body, { status: 409 }));
+    vi.stubGlobal("fetch", fetchMock);
+    await expect(resources(ctx).create(create)).rejects.toMatchObject({
+      name: "HttpError",
+      status: 409,
+      body,
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(
+      JSON.parse(firstCall(fetchMock as unknown as typeof fetch)[1].body as string),
+    ).toMatchObject({
+      schema_definition: schemaDefinition,
+    });
+  });
 
   it("previews edits with a typed output schema even when nothing matches", async () => {
     const preview = {
@@ -276,8 +348,8 @@ describe("Custom SQL logical views", () => {
   it("preserves binary metadata and JSON null in preview rows", async () => {
     const preview = {
       schema_definition: [
-        { name: "payload", type: "binary" },
-        { name: "properties", type: "json" },
+        { name: "payload", type: "binary", filterable: false },
+        { name: "properties", type: "json", filterable: false },
       ],
       entries: [{ payload: { mode: "metadata", byte_length: 2 }, properties: null }],
     };
@@ -295,9 +367,41 @@ describe("Custom SQL logical views", () => {
     ).resolves.toEqual(preview);
   });
 
+  it("rejects a preview where an output field omits filterable", async () => {
+    const fetchMock = mockFetch({
+      schema_definition: [
+        { name: "payload", type: "binary", filterable: false },
+        { name: "region", type: "string" },
+      ],
+      entries: [],
+    });
+
+    await expect(
+      resources(ctx).preview({
+        catalog_id: "c-1",
+        category: "logical_view",
+        logical_type: "query",
+        logical_view_definition: {
+          query_format: "sql",
+          query: "SELECT payload, region FROM {{orders}}",
+        },
+      }),
+    ).rejects.toMatchObject({
+      name: "ZodError",
+      issues: [
+        expect.objectContaining({
+          code: "invalid_type",
+          expected: "boolean",
+          path: ["schema_definition", 1, "filterable"],
+        }),
+      ],
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
   it("preserves exact fractional preview values when requested", async () => {
     const value = "1234567890123456.78";
-    const body = `{"schema_definition":[{"name":"amount","type":"decimal"}],"entries":[{"amount":${value}}]}`;
+    const body = `{"schema_definition":[{"name":"amount","type":"decimal","filterable":true}],"entries":[{"amount":${value}}]}`;
     const fetchMock = vi.fn(
       async (_url: string, _init: RequestInit) => new Response(body, { status: 200 }),
     );
@@ -327,7 +431,7 @@ describe("Custom SQL logical views", () => {
 
   it("preserves a column named __proto__ in preview rows", async () => {
     const preview = {
-      schema_definition: [{ name: "__proto__", type: "string" }],
+      schema_definition: [{ name: "__proto__", type: "string", filterable: true }],
       entries: [{ ["__proto__"]: "sample" }],
     };
     mockFetch(preview);
@@ -349,7 +453,7 @@ describe("Custom SQL logical views", () => {
   it("waits for both server-side preview queries", async () => {
     vi.useFakeTimers();
     try {
-      const preview = { schema_definition: [{ name: "region", type: "string" }], entries: [] };
+      const preview = { schema_definition: schemaDefinition, entries: [] };
       vi.stubGlobal(
         "fetch",
         vi.fn((_url: string, init: RequestInit) =>
