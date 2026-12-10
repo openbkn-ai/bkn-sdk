@@ -5,10 +5,12 @@
 import { Command } from "commander";
 import type { APIDefinition } from "../api/api-definition.js";
 import {
+  type PreviewResourceRequest,
   ResourceCategory,
   type ResourceIndexConfig,
   type ResourceProperty,
   type ResourcePropertyUpdate,
+  type SQLQueryViewDefinition,
 } from "../api/resources.js";
 import {
   DiscoverScheduleSort,
@@ -1124,6 +1126,29 @@ export function vegaCommand(): Command {
       );
     });
   resource
+    .command("preview")
+    .description("Preview a SQL query view draft's columns and sample rows (Professional)")
+    .requiredOption("-d, --data <json>", "complete resource draft in Vega JSON format")
+    .option("--precise-numbers", "retain exact decimal values in sample rows")
+    .action(async (opts, cmd: Command) => {
+      const draft = parseJsonObject(opts.data, "--data") as PreviewResourceRequest;
+      const preview = await clientFrom(cmd).resource.preview(draft, {
+        preciseNumbers: opts.preciseNumbers === true,
+      });
+      const output = outputOptions(cmd);
+      if (output.json || output.compact) {
+        printJson(preview, output);
+        return;
+      }
+      process.stdout.write("Columns\n");
+      for (const { name, type } of preview.schema_definition) {
+        const columnName = JSON.stringify(name);
+        process.stdout.write(type ? `${columnName}  ${type}\n` : `${columnName}\n`);
+      }
+      process.stdout.write("\nSample rows\n");
+      printJson({ entries: preview.entries }, output);
+    });
+  resource
     .command("create")
     .description(
       "Create a dataset, logical-view, or read-only API resource (logical-view and API: Professional)",
@@ -1134,7 +1159,7 @@ export function vegaCommand(): Command {
       "--category <category>",
       "resource category: dataset | logical_view | api (logical_view and api: Professional)",
     )
-    .option("--logical-type <type>", "logical view type: derived")
+    .option("--logical-type <type>", "logical view type: derived | query")
     .option("--api-definition <json>", "complete API HTTP operation definition")
     .option(
       "--api-effect-type <type>",
@@ -1147,7 +1172,7 @@ export function vegaCommand(): Command {
     .option("--description <s>", "description")
     .option("--schema-definition <json>", "schema_definition JSON array")
     .option("--index-config <json>", "index_config JSON object")
-    .option("--logical-view-definition <json>", "derived logical_view_definition JSON object")
+    .option("--logical-view-definition <json>", "logical_view_definition JSON object")
     .action(async (opts, cmd: Command) => {
       if (
         opts.category !== "dataset" &&
@@ -1156,8 +1181,12 @@ export function vegaCommand(): Command {
       ) {
         throw new InputError("--category must be dataset, logical_view, or api");
       }
-      if (opts.category === "logical_view" && opts.logicalType !== "derived") {
-        throw new InputError("--logical-type derived is required for logical_view");
+      if (
+        opts.category === "logical_view" &&
+        opts.logicalType !== "derived" &&
+        opts.logicalType !== "query"
+      ) {
+        throw new InputError("--logical-type derived or query is required for logical_view");
       }
       if (opts.category !== "logical_view" && opts.logicalType !== undefined) {
         throw new InputError("--logical-type is only valid for logical_view");
@@ -1170,9 +1199,11 @@ export function vegaCommand(): Command {
         opts.logicalViewDefinition !== undefined
           ? parseJsonObject(opts.logicalViewDefinition, "--logical-view-definition")
           : undefined;
-      if (opts.category === "logical_view") {
+      if (opts.category === "logical_view" && opts.logicalType === "derived") {
         if (!schemaDefinition?.length) {
-          throw new InputError("--schema-definition requires at least one field for logical_view");
+          throw new InputError(
+            "--schema-definition requires at least one field for a field-mapped logical_view",
+          );
         }
         for (const field of schemaDefinition) {
           if (
@@ -1191,6 +1222,13 @@ export function vegaCommand(): Command {
           throw new InputError(
             "--logical-view-definition requires source_resource_id for logical_view",
           );
+        }
+      } else if (opts.category === "logical_view" && opts.logicalType === "query") {
+        if (schemaDefinition !== undefined) {
+          throw new InputError("--schema-definition is inferred by Vega for query views");
+        }
+        if (logicalViewDefinition === undefined) {
+          throw new InputError("--logical-view-definition is required for query views");
         }
       } else if (logicalViewDefinition !== undefined) {
         throw new InputError("--logical-view-definition is only valid for logical_view");
@@ -1242,22 +1280,29 @@ export function vegaCommand(): Command {
                     }
                   : {}),
               }
-            : opts.category === "logical_view"
+            : opts.category === "logical_view" && opts.logicalType === "query"
               ? {
                   ...common,
                   category: "logical_view",
-                  logicalType: "derived",
-                  schemaDefinition: schemaDefinition as (ResourceProperty & {
-                    original_name: string;
-                    type: string;
-                  })[],
-                  logicalViewDefinition: logicalViewDefinition as { source_resource_id: string },
+                  logicalType: "query",
+                  logicalViewDefinition: logicalViewDefinition as SQLQueryViewDefinition,
                 }
-              : {
-                  ...common,
-                  category: "dataset",
-                  ...(schemaDefinition !== undefined ? { schemaDefinition } : {}),
-                },
+              : opts.category === "logical_view"
+                ? {
+                    ...common,
+                    category: "logical_view",
+                    logicalType: "derived",
+                    logicalViewDefinition: logicalViewDefinition as { source_resource_id: string },
+                    schemaDefinition: schemaDefinition as (ResourceProperty & {
+                      original_name: string;
+                      type: string;
+                    })[],
+                  }
+                : {
+                    ...common,
+                    category: "dataset",
+                    ...(schemaDefinition !== undefined ? { schemaDefinition } : {}),
+                  },
         ),
         outputOptions(cmd),
       );
@@ -1275,10 +1320,7 @@ export function vegaCommand(): Command {
       "replacement schema_definition JSON array; each field requires boolean filterable",
     )
     .option("--index-config <json>", "replacement index_config JSON object")
-    .option(
-      "--logical-view-definition <json>",
-      "replacement derived logical_view_definition JSON object",
-    )
+    .option("--logical-view-definition <json>", "replacement logical_view_definition JSON object")
     .option("--expected-update-time <ms>", "optimistic-lock update time", expectedUpdateTime)
     .action(async (id: string, opts, cmd: Command) => {
       const hasPatch = [
@@ -1618,7 +1660,7 @@ export function vegaCommand(): Command {
 
   groupChildren(resource, {
     READ: ["list", "get", "document-get"],
-    RUN: ["query", "discover", "build"],
+    RUN: ["query", "discover", "build", "preview"],
     WRITE: [
       "create",
       "update",
@@ -1686,11 +1728,15 @@ QUERYING DIRECTLY
   resource query <id> reads rows through the resource: --filter, --sort, --output-fields,
   cursor paging, and --ignore-local-index to bypass a table's local index.
 
-CREATING A DERIVED LOGICAL VIEW
-  resource create --category logical_view requires --logical-type derived, a --logical-view-definition
-  object with source_resource_id, and a non-empty --schema-definition array. Each output
-  field needs name (alias), original_name (source field), and type (matching the source).
-  Source metadata, schema, and source identifier are generated by the server.
+CREATING A LOGICAL VIEW
+  resource create --category logical_view --logical-type derived uses a --logical-view-definition
+  object with source_resource_id and a non-empty --schema-definition array. Supply name (alias),
+  original_name (source field), and type on each field.
+  For a custom SQL view, use --logical-type query and a definition with query_format "sql"
+  and query text. Vega infers the output schema. SQL tables may be joined or combined with
+  UNION within a physical catalog. Preview a SQL view draft (Professional) with
+  resource preview --data '<draft-json>'. Supply catalog_id, category, logical_type and
+  logical_view_definition. Add id when editing. A new draft can be unnamed.
 
 BUILDING AN INDEX
   index-capabilities lists available fulltext analyzer IDs and their check time. Read it

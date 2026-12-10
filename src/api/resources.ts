@@ -18,6 +18,10 @@ import {
 import { request } from "./http.js";
 
 const BASE = "/api/vega-backend/v1/resources";
+// Vega allows 60 seconds each for schema probing and sampling. Leave time for source checks.
+const RESOURCE_PREVIEW_TIMEOUT_MS = 150_000;
+// Saving a SQL query view runs one schema probe before persisting the resource.
+const SQL_QUERY_VIEW_SAVE_TIMEOUT_MS = 90_000;
 
 function normalizeDocumentIDs(documentIds: string | string[]): string[] {
   const ids: string[] = [];
@@ -250,6 +254,7 @@ export const Resource = z
       .optional(),
     logical_type: z.string().optional(),
     logical_view_definition: z.unknown().optional(),
+    source_resources: z.array(z.object({ id: z.string(), name: z.string().optional() })).optional(),
     creator: ResourceAccountInfo,
     create_time: z.number(),
     updater: ResourceAccountInfo,
@@ -268,6 +273,7 @@ export const ResourceSummary = Resource.omit({
   index_config: true,
   estimated_row_count: true,
   logical_view_definition: true,
+  source_resources: true,
   api_definition: true,
 });
 export type ResourceSummary = z.infer<typeof ResourceSummary>;
@@ -371,9 +377,17 @@ export async function getResource(
   return BatchResourcesResponse.parse(result);
 }
 
+function resourceWriteTimeout(body: unknown): number | undefined {
+  if (!body || typeof body !== "object") return undefined;
+  const { category, logical_type } = body as ResourceLike;
+  return category === "logical_view" && logical_type === "query"
+    ? SQL_QUERY_VIEW_SAVE_TIMEOUT_MS
+    : undefined;
+}
+
 /** Create a vega-backend resource from a fully-formed body (e.g. a rendered template). */
 export function createResourceRaw(ctx: RequestContext, body: unknown): Promise<unknown> {
-  return request(ctx, BASE, { method: "POST", body });
+  return request(ctx, BASE, { method: "POST", body, timeoutMs: resourceWriteTimeout(body) });
 }
 
 interface CreateResourceBase {
@@ -383,6 +397,88 @@ interface CreateResourceBase {
   tags?: string[];
   description?: string;
   indexConfig?: ResourceIndexConfig;
+}
+
+const SQLQueryViewDefinition = z
+  .object({
+    query_format: z.literal("sql"),
+    query: z.string().refine((value) => value.trim().length > 0),
+    source_resource_ids: z.unknown().optional(),
+  })
+  .strict()
+  .transform(({ query_format, query }) => ({ query_format, query }));
+export type SQLQueryViewDefinition = z.infer<typeof SQLQueryViewDefinition>;
+
+/** The resource draft in its wire format. */
+export type PreviewResourceRequest = {
+  catalog_id: string;
+  category: "logical_view";
+  logical_type: "query";
+  logical_view_definition: SQLQueryViewDefinition;
+  /** Supply the existing resource ID when previewing edits. */
+  id?: string;
+  name?: string;
+  tags?: string[];
+  description?: string;
+  enabled?: boolean;
+  built_in?: boolean;
+  index_config?: ResourceIndexConfig;
+  /** Accepted for reuse of an edit draft; only writes enforce this version. */
+  expected_update_time?: number;
+  schema_definition?: null;
+};
+
+export interface PreviewResourceOptions {
+  /** Decode fractional and exponent-form JSON numbers as Decimal values. */
+  preciseNumbers?: boolean;
+}
+
+const ResourcePreview = z.object({
+  schema_definition: z.array(ResourcePropertySchema),
+  // Validate the row shape without rebuilding its keys. SQL aliases can be any supported name.
+  entries: z.array(
+    z.custom<Record<string, unknown>>(
+      (value) => value !== null && typeof value === "object" && !Array.isArray(value),
+      "Expected a preview row object",
+    ),
+  ),
+});
+export type ResourcePreview = z.infer<typeof ResourcePreview>;
+
+/** Keep the original SQL and let Vega resolve the sources from it. */
+function parseSQLQueryViewDefinition(definition: unknown): SQLQueryViewDefinition {
+  const parsed = SQLQueryViewDefinition.safeParse(definition);
+  if (!parsed.success) {
+    throw new InputError(
+      'A query view definition requires query_format "sql" and non-empty query text',
+    );
+  }
+  return parsed.data;
+}
+
+export async function previewResource(
+  ctx: RequestContext,
+  draft: PreviewResourceRequest,
+  opts: PreviewResourceOptions = {},
+): Promise<ResourcePreview> {
+  if (!draft || typeof draft.catalog_id !== "string" || !draft.catalog_id.trim()) {
+    throw new InputError("catalog_id is required for a resource preview");
+  }
+  if (draft.category !== "logical_view" || draft.logical_type !== "query") {
+    throw new InputError("resource preview currently supports SQL query logical views");
+  }
+  const { schema_definition, logical_view_definition, ...body } = draft;
+  const definition = parseSQLQueryViewDefinition(logical_view_definition);
+  if (schema_definition != null) {
+    throw new InputError("Vega infers schema_definition for SQL-defined views");
+  }
+  const result = await request(ctx, `${BASE}/preview`, {
+    method: "POST",
+    body: { ...body, logical_view_definition: definition },
+    responseParser: opts.preciseNumbers ? parsePreciseJSON : parseBigIntJSON,
+    timeoutMs: RESOURCE_PREVIEW_TIMEOUT_MS,
+  });
+  return ResourcePreview.parse(result);
 }
 
 export type CreateResourceRequest =
@@ -410,11 +506,23 @@ export type CreateResourceRequest =
   | (CreateResourceBase & {
       category: "logical_view";
       logicalType: "derived";
-      logicalViewDefinition: { source_resource_id: string; filter_condition?: unknown };
-      schemaDefinition: (ResourceProperty & { original_name: string; type: string })[];
       schema?: never;
       sourceIdentifier?: never;
       sourceMetadata?: never;
+      logicalViewDefinition: {
+        source_resource_id: string;
+        filter_condition?: unknown;
+      };
+      schemaDefinition: (ResourceProperty & { original_name: string; type: string })[];
+    })
+  | (CreateResourceBase & {
+      category: "logical_view";
+      logicalType: "query";
+      schema?: never;
+      sourceIdentifier?: never;
+      sourceMetadata?: never;
+      logicalViewDefinition: SQLQueryViewDefinition;
+      schemaDefinition?: never;
     });
 
 export async function createResource(
@@ -447,9 +555,10 @@ export async function createResource(
       throw new InputError("API source identity is server-owned");
     }
   }
+  let logicalViewDefinition = req.logicalViewDefinition;
   if (req.category === "logical_view") {
-    if (req.logicalType !== "derived") {
-      throw new InputError("logicalType must be derived for logical_view resources");
+    if (req.logicalType !== "derived" && req.logicalType !== "query") {
+      throw new InputError("logicalType must be derived or query for logical_view resources");
     }
     if (
       req.schema !== undefined ||
@@ -460,30 +569,37 @@ export async function createResource(
         "schema, sourceIdentifier, and sourceMetadata are server-owned for logical_view resources",
       );
     }
-    if (
-      !req.logicalViewDefinition ||
-      typeof req.logicalViewDefinition !== "object" ||
-      Array.isArray(req.logicalViewDefinition) ||
-      typeof req.logicalViewDefinition.source_resource_id !== "string" ||
-      !req.logicalViewDefinition.source_resource_id.trim()
-    ) {
-      throw new InputError(
-        "logicalViewDefinition.source_resource_id is required for logical_view resources",
-      );
-    }
-    if (!Array.isArray(req.schemaDefinition) || req.schemaDefinition.length === 0) {
-      throw new InputError("non-empty schemaDefinition is required for logical_view resources");
-    }
-    for (const field of req.schemaDefinition) {
+    if (req.logicalType === "query") {
+      logicalViewDefinition = parseSQLQueryViewDefinition(req.logicalViewDefinition);
+      if (req.schemaDefinition !== undefined) {
+        throw new InputError("Vega infers schemaDefinition for query views");
+      }
+    } else {
       if (
-        !field ||
-        [field.name, field.original_name, field.type].some(
-          (value) => typeof value !== "string" || !value.trim(),
-        )
+        !req.logicalViewDefinition ||
+        typeof req.logicalViewDefinition !== "object" ||
+        Array.isArray(req.logicalViewDefinition) ||
+        typeof req.logicalViewDefinition.source_resource_id !== "string" ||
+        !req.logicalViewDefinition.source_resource_id.trim()
       ) {
         throw new InputError(
-          "logical_view schemaDefinition fields require name, original_name, and type",
+          "logicalViewDefinition.source_resource_id is required for logical_view resources",
         );
+      }
+      if (!Array.isArray(req.schemaDefinition) || req.schemaDefinition.length === 0) {
+        throw new InputError("non-empty schemaDefinition is required for logical_view resources");
+      }
+      for (const field of req.schemaDefinition) {
+        if (
+          !field ||
+          [field.name, field.original_name, field.type].some(
+            (value) => typeof value !== "string" || !value.trim(),
+          )
+        ) {
+          throw new InputError(
+            "logical_view schemaDefinition fields require name, original_name, and type",
+          );
+        }
       }
     }
   } else {
@@ -506,8 +622,8 @@ export async function createResource(
     ...(req.sourceMetadata !== undefined ? { source_metadata: req.sourceMetadata } : {}),
     ...(req.schemaDefinition !== undefined ? { schema_definition: req.schemaDefinition } : {}),
     ...(req.indexConfig !== undefined ? { index_config: req.indexConfig } : {}),
-    ...(req.logicalViewDefinition !== undefined
-      ? { logical_view_definition: req.logicalViewDefinition }
+    ...(logicalViewDefinition !== undefined
+      ? { logical_view_definition: logicalViewDefinition }
       : {}),
     ...(req.logicalType !== undefined ? { logical_type: req.logicalType } : {}),
     ...(req.category === "api"
@@ -540,7 +656,11 @@ export function updateResourceRaw(
   id: string,
   body: unknown,
 ): Promise<unknown> {
-  return request(ctx, `${BASE}/${encodeURIComponent(id)}`, { method: "PUT", body });
+  return request(ctx, `${BASE}/${encodeURIComponent(id)}`, {
+    method: "PUT",
+    body,
+    timeoutMs: resourceWriteTimeout(body),
+  });
 }
 
 /** Enable a Resource without changing its discovery status or metadata. */
@@ -583,10 +703,18 @@ function resourceUpdateBody(
   current: ResourceLike,
   patch: UpdateResourceOptions,
 ): Record<string, unknown> {
+  let definition = patch.logicalViewDefinition ?? current.logical_view_definition;
+  const queryView = current.category === "logical_view" && current.logical_type === "query";
+  if (queryView) {
+    definition = parseSQLQueryViewDefinition(definition);
+    if (patch.schemaDefinition !== undefined) {
+      throw new InputError("Vega infers schemaDefinition for query views");
+    }
+  }
   let schemaDefinition: ResourceProperty[] | undefined = patch.schemaDefinition;
   if (
     schemaDefinition === undefined &&
-    (current.category === "dataset" || current.category === "logical_view")
+    (current.category === "dataset" || (current.category === "logical_view" && !queryView))
   ) {
     // These categories require a complete schema even for metadata-only PUTs.
     // Never invent flags when an older backend has not returned them.
@@ -610,7 +738,7 @@ function resourceUpdateBody(
     enabled: current.enabled,
     schema_definition: withoutReadOnlyFeatureConfig(schemaDefinition),
     index_config: patch.indexConfig === undefined ? current.index_config : patch.indexConfig,
-    logical_view_definition: patch.logicalViewDefinition ?? current.logical_view_definition,
+    logical_view_definition: definition,
     ...(current.category === "logical_view" ? { logical_type: current.logical_type } : {}),
     ...(current.category === "api"
       ? {

@@ -1,7 +1,7 @@
 // Copyright (c) 2026 OpenBKN. All rights reserved.
 // Licensed under the Apache License, Version 2.0. See the LICENSE file in the project root.
 
-import { stringifyBigIntJSON } from "./json-bigint.js";
+import { Decimal, stringifyBigIntJSON } from "./json-bigint.js";
 
 /** Output helpers: clean JSON for scripts, aligned plain columns for humans. */
 export interface OutputOptions {
@@ -135,12 +135,13 @@ const isKeyCol = (c: string) =>
  * away.
  */
 function selectColumns(rows: Array<Record<string, unknown>>): string[] {
-  const isObj = (v: unknown) => v !== null && typeof v === "object" && !Array.isArray(v);
+  const isNestedObject = (v: unknown) =>
+    v !== null && typeof v === "object" && !Array.isArray(v) && !(v instanceof Decimal);
   const kept = columnsOf(rows).filter((c) => {
     if (isNoiseCol(c)) return false;
     const vals = rows.map((r) => r[c]);
     if (!vals.some((v) => stringifyCell(v) !== "")) return false; // all empty
-    if (vals.every((v) => v === null || v === undefined || isObj(v))) return false; // nested objects
+    if (vals.every((v) => v === null || v === undefined || isNestedObject(v))) return false;
     return true;
   });
   // Long free-text (always truncated) is informative but bulky → push to the end.
@@ -201,6 +202,7 @@ function pad(s: string, width: number): string {
 
 function stringifyCell(v: unknown): string {
   if (v === null || v === undefined) return "";
+  if (v instanceof Decimal) return v.toString();
   // Arrays of scalars read better comma-joined than as JSON (e.g. tags).
   const raw =
     Array.isArray(v) && v.every((x) => x === null || typeof x !== "object")

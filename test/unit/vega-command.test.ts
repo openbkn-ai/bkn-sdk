@@ -498,6 +498,165 @@ describe("vega resource writes", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
+  it("creates and previews a custom SQL view without mapped-field flags", async () => {
+    suppressOutput();
+    const query = "SELECT 1 AS version FROM {{orders}}";
+    const definition = { query_format: "sql", query };
+    const create = mockFetch({ id: "new-view" });
+    await cli().parseAsync(
+      [
+        ...cliBase,
+        "resource",
+        "create",
+        "--catalog-id",
+        "c-1",
+        "--name",
+        "versions",
+        "--category",
+        "logical_view",
+        "--logical-type",
+        "query",
+        "--logical-view-definition",
+        JSON.stringify(definition),
+      ],
+      { from: "user" },
+    );
+    const body = JSON.parse(create.mock.calls[0]?.[1]?.body as string);
+    expect(body.logical_type).toBe("query");
+    expect(body).not.toHaveProperty("built_in");
+    expect(body.logical_view_definition).toEqual(definition);
+    expect(body).not.toHaveProperty("schema_definition");
+
+    const preview = mockFetch({
+      schema_definition: [{ name: "version", type: "integer" }],
+      entries: [],
+    });
+    const draft = {
+      catalog_id: "c-1",
+      category: "logical_view",
+      logical_type: "query",
+      logical_view_definition: definition,
+      tags: ["draft"],
+      enabled: false,
+    };
+    const args = [...cliBase, "resource", "preview", "--data"];
+    await cli().parseAsync([...args, JSON.stringify({ ...draft, schema_definition: null })], {
+      from: "user",
+    });
+    expect(new URL(String(preview.mock.calls[0]?.[0])).pathname).toBe(
+      "/api/vega-backend/v1/resources/preview",
+    );
+    expect(JSON.parse(preview.mock.calls[0]?.[1]?.body as string)).toEqual(draft);
+    await expect(
+      cli().parseAsync([...args, JSON.stringify({ ...draft, schema_definition: [] })], {
+        from: "user",
+      }),
+    ).rejects.toThrow(/infers schema_definition/);
+    expect(preview).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    { entries: [], sample: "(no results)" },
+    { entries: [{ region: "NE" }], sample: "NE" },
+  ])(
+    "prints the inferred columns and sample rows for a SQL preview",
+    async ({ entries, sample }) => {
+      const preview = { schema_definition: [{ name: "region", type: "string" }], entries };
+      mockFetch(preview);
+      const output = vi.spyOn(process.stdout, "write").mockImplementation(() => true);
+      const draft = {
+        catalog_id: "c-1",
+        category: "logical_view",
+        logical_type: "query",
+        logical_view_definition: { query_format: "sql", query: "SELECT region FROM {{orders}}" },
+      };
+      const args = [...cliBase, "resource", "preview", "--data", JSON.stringify(draft)];
+
+      await cli().parseAsync(args, { from: "user" });
+
+      const text = output.mock.calls.map(([chunk]) => String(chunk)).join("");
+      expect(text).toMatch(/"region"\s+string/);
+      expect(text).toContain(sample);
+
+      output.mockClear();
+      await cli()
+        .option("--json")
+        .parseAsync(["--json", ...args], { from: "user" });
+      expect(JSON.parse(output.mock.calls.map(([chunk]) => String(chunk)).join(""))).toEqual(
+        preview,
+      );
+    },
+  );
+
+  it("shows full SQL preview column names with a shared long prefix", async () => {
+    const prefix = "customer_order_monthly_normalized_metric_scope___";
+    const names = [`${prefix}gross`, `${prefix}net`];
+    mockFetch({
+      schema_definition: names.map((name) => ({ name, type: "integer" })),
+      entries: [],
+    });
+    const output = vi.spyOn(process.stdout, "write").mockImplementation(() => true);
+    const draft = {
+      catalog_id: "c-1",
+      category: "logical_view",
+      logical_type: "query",
+      logical_view_definition: {
+        query_format: "sql",
+        query: `SELECT gross AS ${names[0]}, net AS ${names[1]} FROM {{orders}}`,
+      },
+    };
+
+    await cli().parseAsync([...cliBase, "resource", "preview", "--data", JSON.stringify(draft)], {
+      from: "user",
+    });
+
+    const text = output.mock.calls.map(([chunk]) => String(chunk)).join("");
+    for (const name of names) expect(text).toContain(name);
+  });
+
+  it.each([
+    { mode: "table", flags: [], valuePrefix: "42  " },
+    { mode: "JSON", flags: ["--json"], valuePrefix: '"amount": ' },
+  ])(
+    "prints the full decimal for a precise SQL preview in $mode mode",
+    async ({ flags, valuePrefix }) => {
+      const value = "123456789012345678901234567890.1234567890123456789012345";
+      const body = `{"schema_definition":[{"name":"id","type":"integer"},{"name":"amount","type":"decimal"}],"entries":[{"id":42,"amount":${value}}]}`;
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async () => new Response(body, { status: 200 })),
+      );
+      const output = vi.spyOn(process.stdout, "write").mockImplementation(() => true);
+      const draft = {
+        catalog_id: "c-1",
+        category: "logical_view",
+        logical_type: "query",
+        logical_view_definition: {
+          query_format: "sql",
+          query: "SELECT id, amount FROM {{orders}}",
+        },
+      };
+
+      await cli()
+        .option("--json")
+        .parseAsync(
+          [
+            ...flags,
+            ...cliBase,
+            "resource",
+            "preview",
+            "--precise-numbers",
+            "--data",
+            JSON.stringify(draft),
+          ],
+          { from: "user" },
+        );
+
+      const text = output.mock.calls.map(([chunk]) => String(chunk)).join("");
+      expect(text).toContain(`${valuePrefix}${value}`);
+    },
+  );
+
   it("creates a derived logical view with an object definition and explicit schema", async () => {
     const fetchMock = mockFetch({ id: "view-1" });
     suppressOutput();

@@ -6,6 +6,8 @@ import {
   type CreateResourceRequest,
   type FindResourceOptions,
   type ListResourcesOptions,
+  type PreviewResourceOptions,
+  type PreviewResourceRequest,
   type QueryResourceOptions,
   type ResourceDocument,
   type UpdateResourceOptions,
@@ -21,6 +23,7 @@ import {
   getResource,
   getResourceDocuments,
   listResources,
+  previewResource,
   queryResource,
   updateResource,
   upsertResourceDocument,
@@ -32,6 +35,8 @@ export function resources(ctx: RequestContext) {
     list: (opts?: ListResourcesOptions) => listResources(ctx, opts),
     get: (id: string | string[], opts?: { ignoreMissing?: boolean; preciseNumbers?: boolean }) =>
       getResource(ctx, id, opts),
+    preview: (req: PreviewResourceRequest, opts?: PreviewResourceOptions) =>
+      previewResource(ctx, req, opts),
     create: (req: CreateResourceRequest) => createResource(ctx, req),
     delete: (id: string | string[], opts?: Parameters<typeof deleteResource>[2]) =>
       deleteResource(ctx, id, opts),
