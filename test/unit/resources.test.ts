@@ -367,6 +367,38 @@ describe("Custom SQL logical views", () => {
     ).resolves.toEqual(preview);
   });
 
+  it("rejects a preview where an output field omits filterable", async () => {
+    const fetchMock = mockFetch({
+      schema_definition: [
+        { name: "payload", type: "binary", filterable: false },
+        { name: "region", type: "string" },
+      ],
+      entries: [],
+    });
+
+    await expect(
+      resources(ctx).preview({
+        catalog_id: "c-1",
+        category: "logical_view",
+        logical_type: "query",
+        logical_view_definition: {
+          query_format: "sql",
+          query: "SELECT payload, region FROM {{orders}}",
+        },
+      }),
+    ).rejects.toMatchObject({
+      name: "ZodError",
+      issues: [
+        expect.objectContaining({
+          code: "invalid_type",
+          expected: "boolean",
+          path: ["schema_definition", 1, "filterable"],
+        }),
+      ],
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
   it("preserves exact fractional preview values when requested", async () => {
     const value = "1234567890123456.78";
     const body = `{"schema_definition":[{"name":"amount","type":"decimal","filterable":true}],"entries":[{"amount":${value}}]}`;
