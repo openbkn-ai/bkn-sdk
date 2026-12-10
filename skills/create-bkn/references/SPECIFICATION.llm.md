@@ -399,6 +399,10 @@ event:
           value: buyer_id
     - action_type_id: open_ticket
       mode: suggest
+      parameters:
+        event_id:
+          value_from: event
+          value: id
   escalation:
     after_hours: 72
     severity: 紧急
@@ -425,9 +429,12 @@ event:
 | `escalation` | 否 | 升级：事件开启后超过指定时长仍未结束时平台采取的措施 |
 
 - `handlings` 每条写 `action_type_id`、`mode` 与可选的 `parameters`：
-  - `action_type_id`：作用于 `subject` 的行动类，不能是记录事件的行动类。
+  - `action_type_id`：作用于 `subject` 的行动类：绑定 `subject` 的行动类，或 `Trigger Condition` 的 `object_type_id` 为 `subject` 的工具调用；不能是记录事件的行动类。
   - `mode`：`auto` 由平台对每条新事件关于的对象自动执行，只用于 `source: rule`；`suggest` 只推荐给处理事件的人。
-  - `parameters`：按行动类的输入名给值，`value_from: const` 取 `value` 的固定值，`value_from: property` 取 `subject` 中名为 `value` 的属性。`auto` 时行动类的每个输入都要给值。
+  - `parameters`：按行动类的输入名给值。`auto` 时行动类的每个输入都要给值。
+    - `value_from: const`：取 `value` 的固定值。
+    - `value_from: property`：取 `subject` 中名为 `value` 的属性：数据属性，或参数里没有 `input` 的逻辑属性。
+    - `value_from: event`：取事件本身的信息，`value` 写 `id`、`title`、`severity`、`occurred_at`、`object_key`、`object_name`，或 `attributes.<键>`（规则命中时记下的属性）。指标异常规则记下的键为 `value`、`threshold`、`metric_id`、`metric_version`，有单位与统计周期时还有 `unit`、`period_start`、`period_end`；Cypher 与函数规则记下返回结果中的其他列，键为列名。
 - `escalation` 写 `after_hours`（大于 0、不超过 720），再写 `severity`（升级后的严重程度）与 `action`（`action_type_id` 与 `parameters`，规则同 `auto` 的处置，只用于 `source: rule`）中的至少一项。事件到期时仍未结束才升级，每个事件最多升级一次。
 - 只写 `handlings`，不写早期的单条写法 `handling_action`。
 - 事件类的 `id` 最长 64 个字符；处置与升级引用的行动类在包内定义。
@@ -599,7 +606,7 @@ frontmatter：`action_intent`（`add` / `modify` / `delete`，必填）、`alias
 | 小节 | 说明 |
 |------|------|
 | `Operation Config` | 必需（OpenBKN 0.2.2 起），YAML：`operation_config:` 下写 `type`（`object` / `relation` / `tool` / `event`）及关系字段或记录事件的字段，见下文「操作类型」 |
-| `Bound Object` | 一列 `Bound Object`：绑定的对象类 ID。`object`、`relation` 必须绑定；`tool` 不绑定（表中不写数据行），此时不能写触发条件，参数也不能取自属性 |
+| `Bound Object` | 一列 `Bound Object`：绑定的对象类 ID。`object`、`relation` 必须绑定；`tool` 不绑定（表中不写数据行）。`tool` 可以写触发条件，条件须写 `object_type_id`，表示作用于这类对象，此时参数可以取自该对象类的属性；不写触发条件的 `tool` 参数不能取自属性 |
 | `Affect Object` | 可选，列 `Affect Object \| Affect Description`：受影响的对象类与说明。关系操作不能写 |
 | `Impact Contracts` | 可选，YAML：`impact_contracts:` 下的列表，每项 `object_type_id`、`expected_operation`（`add` / `modify` / `delete`）、`description`、`affected_fields` |
 | `Trigger Condition` | 可选，条件 YAML，直接写条件（不要包在 `condition:` 下） |
@@ -623,7 +630,7 @@ frontmatter：`action_intent`（`add` / `modify` / `delete`，必填）、`alias
 |--------|----------------|---------------------|--------------|
 | `object` | 必须 | 新建（`action_intent: add`）不能写；修改、删除可以写 | 新建：调用方填写被 `property` 参数引用的属性，且必须全部填写；修改、删除：调用方指定实例主键 |
 | `relation` | 必须，是关系的一端 | 可写，约束 `Bound Object` 一端 | 调用方指定一对起点与终点实例 |
-| `tool` | 不绑定 | 不能写 | 无对象，只传参数 |
+| `tool` | 不绑定 | 可写，须写 `object_type_id`；只写 `object_type_id` 表示作用于这类对象、没有其他限制 | 不写条件：无对象，只传参数；写了条件：调用方指定该对象类的实例，参数取对象属性时每个实例调用一次 |
 | `event` | 必须，是事件类的 `subject` | 与 `targets` 二选一 | 平台按 `Schedule` 挑选，见「记录事件」 |
 
 除记录事件外，条件只校验调用方指定的实例能否执行，不会按条件扫描实例。要对已有实例执行（读取它的属性），用 `object` 加 `modify` 或 `delete`，
@@ -692,6 +699,23 @@ operation_config:
 
 `operation_config` 只能写上面列出的字段，写错或多写即拒绝；非关系操作不能写关系字段。
 目标平台是 0.2.1 及更早版本时不要写 `Operation Config`（3.0 包会被拒绝，2.x 包会把它并入描述），字符串常量也不要加双引号。
+
+工具调用作用于某类对象（例如处置事件时要知道是哪台设备）时，写只含 `object_type_id` 的触发条件，参数用 `property` 取对象属性：
+
+````markdown
+### Trigger Condition
+
+```yaml
+object_type_id: machine
+```
+
+### Parameter Binding
+
+| Name | Type | Source | Operation | ValueFrom | Value | Description |
+|------|------|--------|-----------|-----------|-------|-------------|
+| machine_id | string | Body | | property | machine_id | 设备编号 |
+| note | string | Body | | input | | 工单说明 |
+````
 
 工具必须在目标平台上存在：引用的工具箱工具或 MCP 工具找不到时 `push` 失败；
 只想导入模型时用 `openbkn bkn push <dir> --binding-policy detach`，导入后在平台上重新绑定。
