@@ -11,6 +11,7 @@ import {
   type ResourceProperty,
   type ResourcePropertyUpdate,
   type SQLQueryViewDefinition,
+  parseSQLQueryViewSchema,
 } from "../api/resources.js";
 import {
   DiscoverScheduleSort,
@@ -1170,7 +1171,7 @@ export function vegaCommand(): Command {
     .option("--id <id>", "explicit resource id")
     .option("--tags <t1,t2>", "comma-separated tags")
     .option("--description <s>", "description")
-    .option("--schema-definition <json>", "schema_definition JSON array")
+    .option("--schema-definition <json>", "schema_definition JSON array (required for query views)")
     .option("--index-config <json>", "index_config JSON object")
     .option("--logical-view-definition <json>", "logical_view_definition JSON object")
     .action(async (opts, cmd: Command) => {
@@ -1224,8 +1225,8 @@ export function vegaCommand(): Command {
           );
         }
       } else if (opts.category === "logical_view" && opts.logicalType === "query") {
-        if (schemaDefinition !== undefined) {
-          throw new InputError("--schema-definition is inferred by Vega for query views");
+        if (!schemaDefinition?.length) {
+          throw new InputError("--schema-definition from preview is required for query views");
         }
         if (logicalViewDefinition === undefined) {
           throw new InputError("--logical-view-definition is required for query views");
@@ -1286,6 +1287,7 @@ export function vegaCommand(): Command {
                   category: "logical_view",
                   logicalType: "query",
                   logicalViewDefinition: logicalViewDefinition as SQLQueryViewDefinition,
+                  schemaDefinition: parseSQLQueryViewSchema(schemaDefinition),
                 }
               : opts.category === "logical_view"
                 ? {
@@ -1317,7 +1319,7 @@ export function vegaCommand(): Command {
     .option("--description <s>", "description")
     .option(
       "--schema-definition <json>",
-      "replacement schema_definition JSON array; each field requires boolean filterable",
+      "replacement schema_definition JSON array (required for query views). Each field needs a boolean filterable value.",
     )
     .option("--index-config <json>", "replacement index_config JSON object")
     .option("--logical-view-definition <json>", "replacement logical_view_definition JSON object")
@@ -1733,10 +1735,12 @@ CREATING A LOGICAL VIEW
   object with source_resource_id and a non-empty --schema-definition array. Supply name (alias),
   original_name (source field), and type on each field.
   For a custom SQL view, use --logical-type query and a definition with query_format "sql"
-  and query text. Vega infers the output schema. SQL tables may be joined or combined with
-  UNION within a physical catalog. Preview a SQL view draft (Professional) with
-  resource preview --data '<draft-json>'. Supply catalog_id, category, logical_type and
-  logical_view_definition. Add id when editing. A new draft can be unnamed.
+  and query text. SQL tables may be joined or combined with UNION within a physical catalog.
+  Run resource preview --data '<draft-json>' with --json (Professional). Supply catalog_id,
+  category, logical_type and logical_view_definition. Add id when editing. A new draft can be
+  unnamed. Use the returned schema_definition in --schema-definition for create or update.
+  Edit display_name, description and filterable as needed, and preserve column names, types
+  and order. If Vega rejects the write because the output changed, preview the SQL again.
 
 BUILDING AN INDEX
   index-capabilities lists available fulltext analyzer IDs and their check time. Read it

@@ -434,37 +434,49 @@ describe("vega resource writes", () => {
     },
   );
 
-  it("preserves false when updating a field through CLI JSON", async () => {
-    const current = {
-      id: "r-1",
-      catalog_id: "c-1",
-      name: "orders",
-      category: "table",
-      status: "active",
-      enabled: true,
-      source_identifier: "orders",
-      creator: { id: "u-1", type: "user" },
-      create_time: 1,
-      updater: { id: "u-1", type: "user" },
-      update_time: 2,
-    };
-    const fetchMock = vi.fn(async (_input: string, init?: RequestInit) =>
-      init?.method === "PUT"
-        ? new Response(null, { status: 204 })
-        : new Response(JSON.stringify({ entries: [current] }), { status: 200 }),
-    );
-    vi.stubGlobal("fetch", fetchMock);
-    suppressOutput();
-    const schema = [{ name: "title", type: "text", filterable: false }];
-    await cli().parseAsync(
-      [...cliBase, "resource", "update", "r-1", "--schema-definition", JSON.stringify(schema)],
-      { from: "user" },
-    );
-    expect(fetchMock).toHaveBeenCalledTimes(2);
-    expect(JSON.parse(fetchMock.mock.calls[1]?.[1]?.body as string).schema_definition).toEqual(
-      schema,
-    );
-  });
+  it.each(["table", "logical_view"])(
+    "preserves false when updating a %s field through CLI JSON",
+    async (category) => {
+      const current = {
+        id: "r-1",
+        catalog_id: "c-1",
+        name: "orders",
+        category,
+        status: "active",
+        enabled: true,
+        source_identifier: "orders",
+        creator: { id: "u-1", type: "user" },
+        create_time: 1,
+        updater: { id: "u-1", type: "user" },
+        update_time: 2,
+        ...(category === "logical_view"
+          ? {
+              logical_type: "query",
+              logical_view_definition: {
+                query_format: "sql",
+                query: "SELECT title FROM {{orders}}",
+              },
+            }
+          : {}),
+      };
+      const fetchMock = vi.fn(async (_input: string, init?: RequestInit) =>
+        init?.method === "PUT"
+          ? new Response(null, { status: 204 })
+          : new Response(JSON.stringify({ entries: [current] }), { status: 200 }),
+      );
+      vi.stubGlobal("fetch", fetchMock);
+      suppressOutput();
+      const schema = [{ name: "title", type: "text", filterable: false }];
+      await cli().parseAsync(
+        [...cliBase, "resource", "update", "r-1", "--schema-definition", JSON.stringify(schema)],
+        { from: "user" },
+      );
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+      expect(JSON.parse(fetchMock.mock.calls[1]?.[1]?.body as string).schema_definition).toEqual(
+        schema,
+      );
+    },
+  );
 
   it("rejects incomplete derived views without sending a request", async () => {
     const fetchMock = mockFetch({ id: "view-1" });
@@ -498,37 +510,41 @@ describe("vega resource writes", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it("creates and previews a custom SQL view without mapped-field flags", async () => {
+  it("creates a custom SQL view with the previewed columns and their metadata", async () => {
     suppressOutput();
     const query = "SELECT 1 AS version FROM {{orders}}";
     const definition = { query_format: "sql", query };
+    const schema = [{ name: "version", type: "integer", filterable: false }];
     const create = mockFetch({ id: "new-view" });
-    await cli().parseAsync(
-      [
-        ...cliBase,
-        "resource",
-        "create",
-        "--catalog-id",
-        "c-1",
-        "--name",
-        "versions",
-        "--category",
-        "logical_view",
-        "--logical-type",
-        "query",
-        "--logical-view-definition",
-        JSON.stringify(definition),
-      ],
-      { from: "user" },
+    const createArgs = [
+      ...cliBase,
+      "resource",
+      "create",
+      "--catalog-id",
+      "c-1",
+      "--name",
+      "versions",
+      "--category",
+      "logical_view",
+      "--logical-type",
+      "query",
+      "--logical-view-definition",
+      JSON.stringify(definition),
+    ];
+    await expect(cli().parseAsync(createArgs, { from: "user" })).rejects.toThrow(
+      /--schema-definition/,
     );
+    await cli().parseAsync([...createArgs, "--schema-definition", JSON.stringify(schema)], {
+      from: "user",
+    });
     const body = JSON.parse(create.mock.calls[0]?.[1]?.body as string);
     expect(body.logical_type).toBe("query");
     expect(body).not.toHaveProperty("built_in");
     expect(body.logical_view_definition).toEqual(definition);
-    expect(body).not.toHaveProperty("schema_definition");
+    expect(body.schema_definition).toEqual(schema);
 
     const preview = mockFetch({
-      schema_definition: [{ name: "version", type: "integer" }],
+      schema_definition: schema,
       entries: [],
     });
     const draft = {
@@ -561,7 +577,10 @@ describe("vega resource writes", () => {
   ])(
     "prints the inferred columns and sample rows for a SQL preview",
     async ({ entries, sample }) => {
-      const preview = { schema_definition: [{ name: "region", type: "string" }], entries };
+      const preview = {
+        schema_definition: [{ name: "region", type: "string", filterable: true }],
+        entries,
+      };
       mockFetch(preview);
       const output = vi.spyOn(process.stdout, "write").mockImplementation(() => true);
       const draft = {
@@ -592,7 +611,7 @@ describe("vega resource writes", () => {
     const prefix = "customer_order_monthly_normalized_metric_scope___";
     const names = [`${prefix}gross`, `${prefix}net`];
     mockFetch({
-      schema_definition: names.map((name) => ({ name, type: "integer" })),
+      schema_definition: names.map((name) => ({ name, type: "integer", filterable: true })),
       entries: [],
     });
     const output = vi.spyOn(process.stdout, "write").mockImplementation(() => true);
@@ -621,7 +640,7 @@ describe("vega resource writes", () => {
     "prints the full decimal for a precise SQL preview in $mode mode",
     async ({ flags, valuePrefix }) => {
       const value = "123456789012345678901234567890.1234567890123456789012345";
-      const body = `{"schema_definition":[{"name":"id","type":"integer"},{"name":"amount","type":"decimal"}],"entries":[{"id":42,"amount":${value}}]}`;
+      const body = `{"schema_definition":[{"name":"id","type":"integer","filterable":true},{"name":"amount","type":"decimal","filterable":true}],"entries":[{"id":42,"amount":${value}}]}`;
       vi.stubGlobal(
         "fetch",
         vi.fn(async () => new Response(body, { status: 200 })),
