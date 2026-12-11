@@ -1052,8 +1052,8 @@ ${config === undefined ? "" : `\n### Operation Config\n\n${config}\n`}
         "operation_config.event_class is only valid for event operations",
       ],
       [
-        "operation_config:\n  type: tool\n  targets:\n    function:\n      box_id: b\n      tool_id: t\n",
-        "operation_config.targets is only valid for event operations",
+        "operation_config:\n  type: relation\n  relation_type_id: r\n  relation_operation: create\n  targets:\n    cypher:\n      query: q\n",
+        "operation_config.targets is only valid for event, object and tool operations",
       ],
       [
         "operation_config:\n  type: event\n  event_class: e\n  relation_type_id: r\n",
@@ -1083,6 +1083,113 @@ ${config === undefined ? "" : `\n### Operation Config\n\n${config}\n`}
     for (const [body, detail] of cases) {
       expect(check(yamlBlock(body)).errors).toEqual([`action_types/a.bkn:10: ${detail}`]);
     }
+  });
+
+  it("accepts an object or tool operation that names its targets by a query or a function", () => {
+    for (const body of [
+      "operation_config:\n  type: object\n  targets:\n    cypher:\n      query: MATCH (o:purchase_order) WHERE o.region = $region RETURN o\n      parameters:\n        region:\n          value_from: input\n          value: region\n",
+      "operation_config:\n  type: tool\n  targets:\n    function:\n      box_id: b\n      tool_id: t\n      parameters:\n        days:\n          value_from: const\n          value: 3\n",
+    ]) {
+      const r = check(yamlBlock(body));
+      expect(r.errors).toEqual([]);
+      expect(r.warnings).toEqual([]);
+    }
+  });
+
+  it("rejects the targets of an object or tool operation the platform's parser rejects", () => {
+    const cases: Array<[string, string]> = [
+      [
+        "operation_config:\n  type: object\n  targets:\n    metric:\n      metric_id: m\n",
+        "operation_config.targets.metric is only valid for event operations",
+      ],
+      [
+        "operation_config:\n  type: tool\n  targets:\n    cypher:\n      query: q\n    function:\n      box_id: b\n      tool_id: t\n",
+        "operation_config.targets holds exactly one of cypher and function",
+      ],
+      [
+        "operation_config:\n  type: object\n  targets: {}\n",
+        "operation_config.targets holds exactly one of cypher and function",
+      ],
+      [
+        "operation_config:\n  type: object\n  targets:\n    function:\n      box_id: b\n      tool: t\n",
+        "operation_config.targets.function: unknown field 'tool'",
+      ],
+    ];
+    for (const [body, detail] of cases) {
+      expect(check(yamlBlock(body)).errors).toEqual([`action_types/a.bkn:10: ${detail}`]);
+    }
+  });
+
+  // The applicability rule example of the create-bkn spec, in a package.
+  it("passes the create-bkn applicability rule example", () => {
+    const r = validateBknDirectory(
+      bkn({
+        "network.bkn":
+          '---\ntype: knowledge_network\nid: kn1\nname: KN One\nbkn_spec: "3.0"\n---\n',
+        "object_types/purchase_order.bkn": `${ot("purchase_order", "采购订单")}
+## ObjectType: 采购订单
+
+### Data Properties
+
+| Name | Display Name | Type | Description | Mapped Field |
+|------|--------------|------|-------------|--------------|
+| order_no | 订单号 | string | | order_no |
+| overdue_days | 逾期天数 | integer | | overdue_days |
+
+### Keys
+
+Primary Keys: order_no
+Display Key: order_no
+`,
+        "action_types/hold_overdue_order.bkn": `---
+type: action_type
+id: hold_overdue_order
+name: 暂停逾期订单
+action_intent: modify
+---
+
+## ActionType: 暂停逾期订单
+
+### Operation Config
+
+\`\`\`yaml
+operation_config:
+  type: object
+  targets:
+    cypher:
+      query: MATCH (o:purchase_order)-[:supplied_by]->(s:supplier) WHERE s.region = $region AND o.overdue_days >= $days RETURN o
+      parameters:
+        days:
+          value_from: const
+          value: 3
+        region:
+          value_from: input
+          value: region
+\`\`\`
+
+### Bound Object
+
+| Bound Object |
+|--------------|
+| purchase_order |
+
+### Action Source
+
+| Type | BoxID | ToolID | McpID | ToolName |
+|------|-------|--------|-------|----------|
+| tool | box_purchase | tool_hold_order | | |
+
+### Parameter Binding
+
+| Name | Type | Source | Operation | ValueFrom | Value | Description |
+|------|------|--------|-----------|-----------|-------|-------------|
+| order_no | string | Body | | property | order_no | 采购订单号 |
+| region | string | Body | | input | | 只处理该区域供应商的订单 |
+`,
+      }),
+    );
+    expect(r.errors).toEqual([]);
+    expect(r.warnings).toEqual([]);
   });
 
   // The event class and recognition action examples of the create-bkn spec, as one package.
