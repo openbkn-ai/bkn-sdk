@@ -3,6 +3,8 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import pkg from "../../package.json" with { type: "json" };
+import { callTool } from "../../src/api/context-loader.js";
+import { resetLifecycleCaches } from "../../src/api/lifecycle.js";
 import { type RetryNotice, tlsFetch } from "../../src/api/tls.js";
 import { createClient } from "../../src/browser.js";
 import { InputError } from "../../src/utils/errors.js";
@@ -35,7 +37,10 @@ beforeEach(() => {
     }),
   );
 });
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  resetLifecycleCaches();
+  vi.unstubAllGlobals();
+});
 
 describe("browser createClient", () => {
   it("sends the version preflight and the call through the caller's fetch", async () => {
@@ -48,20 +53,17 @@ describe("browser createClient", () => {
     expect(sent[1]?.authorization).toBe("Bearer t-1");
   });
 
-  it("asks a token function before every request, so a renewed token is used next", async () => {
+  it("reads a token function at each request, so a renewed token is used next", async () => {
     const { fetch, sent } = platform();
     let token = "first";
-    const bkn = createClient({ baseUrl: "https://bkn.example", fetch, token: async () => token });
+    const bkn = createClient({ baseUrl: "https://bkn.example", fetch, token: () => token });
 
     await bkn.kn.list();
     token = "second";
     await bkn.kn.list();
 
-    expect(sent.map((s) => s.authorization)).toEqual([
-      "Bearer first",
-      "Bearer first",
-      "Bearer second",
-    ]);
+    // The version preflight is anonymous, as on Node.
+    expect(sent.map((s) => s.authorization)).toEqual([null, "Bearer first", "Bearer second"]);
   });
 
   it("sends no authorization at all when the caller's fetch authenticates", async () => {
@@ -87,6 +89,60 @@ describe("browser createClient", () => {
 
   it("refuses to start without a base URL", () => {
     expect(() => createClient({ fetch: platform().fetch })).toThrow(InputError);
+  });
+});
+
+/**
+ * An MCP endpoint behind a caller's fetch: every `initialize` opens a new
+ * transport session, and each `tools/call` records the session it rode on.
+ */
+function mcpPlatform() {
+  let opened = 0;
+  const used: string[] = [];
+  const fetch = vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
+    if (new URL(String(url)).pathname === HEALTH) {
+      return new Response(JSON.stringify({ ServerVersion: pkg.version }));
+    }
+    const rpc = JSON.parse(String(init?.body ?? "{}")) as { method?: string };
+    if (rpc.method === "initialize") opened += 1;
+    if (rpc.method === "tools/call") {
+      used.push(new Headers(init?.headers).get("mcp-session-id") ?? "");
+    }
+    return new Response(JSON.stringify({ jsonrpc: "2.0", result: { content: [] } }), {
+      headers: { "mcp-session-id": `session-${opened}` },
+    });
+  });
+  return { fetch: fetch as unknown as typeof globalThis.fetch, used };
+}
+
+describe("browser clients and the session caches", () => {
+  const baseUrl = "https://sessions.example";
+  const call = (ctx: Parameters<typeof callTool>[0]) =>
+    callTool(ctx, "kn-sessions", "bkn_get_operation", {});
+
+  it("keeps two token-less clients on separate MCP sessions", async () => {
+    const { fetch, used } = mcpPlatform();
+    const alice = createClient({ baseUrl, fetch });
+    const bob = createClient({ baseUrl, fetch });
+
+    await call(alice.ctx);
+    await call(bob.ctx);
+    await call(alice.ctx);
+
+    expect(used).toEqual(["session-1", "session-2", "session-1"]);
+  });
+
+  it("opens a new session when the token function starts answering for someone else", async () => {
+    const { fetch, used } = mcpPlatform();
+    let token = "alice";
+    const bkn = createClient({ baseUrl, fetch, token: () => token });
+
+    await call(bkn.ctx);
+    await call(bkn.ctx);
+    token = "bob";
+    await call(bkn.ctx);
+
+    expect(used).toEqual(["session-1", "session-1", "session-2"]);
   });
 });
 

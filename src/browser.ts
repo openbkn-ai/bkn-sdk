@@ -18,6 +18,7 @@
  * Methods that write or read local files (`skills.download`, `kn.pull`, …)
  * throw when called here.
  */
+import { randomUUID } from "node:crypto";
 import { configureVersionCheck } from "./api/version-check.js";
 import { type BknClient, clientForContext } from "./client.js";
 import { createTraceContext } from "./trace-context.js";
@@ -38,11 +39,12 @@ export interface BrowserClientOptions
   /** Platform origin. Defaults to the page's own origin. */
   baseUrl?: string;
   /**
-   * The bearer token, or a function that returns the current one; the function
-   * is asked before every request, so a session that renews itself just works.
-   * Omit it when `fetch` authenticates the request itself.
+   * The bearer token, or a function that returns the current one. The function
+   * is read each time the client needs the token, so a session that renews
+   * itself, or a different user signing in, needs no new client. Omit it when
+   * `fetch` authenticates the request itself.
    */
-  token?: string | (() => string | undefined | Promise<string | undefined>);
+  token?: string | (() => string | undefined);
   /**
    * Sends every request. Defaults to the page's `fetch`. Pass one to take the
    * requests over — to forward them from a sandboxed frame to its host, say.
@@ -64,12 +66,12 @@ export function createClient(opts: BrowserClientOptions = {}): BknClient {
     token: typeof token === "string" ? token : "",
     // Not ours to decide: a page cannot turn certificate checks off.
     insecure: false,
-    fetch:
-      typeof token === "function"
-        ? async (url, init) => send(url, { ...init, headers: await withToken(init, token) })
-        : // Called bare, not as a method of `opts`: a browser's own `fetch`
-          // refuses to run with any receiver but the window.
-          (url, init) => send(url, init),
+    // Called bare, not as a method of `opts`: a browser's own `fetch` refuses
+    // to run with any receiver but the window.
+    fetch: (url, init) => send(url, init),
+    // Without a token, nothing else tells this client's sessions from another
+    // token-less client's on the same page.
+    callerKey: randomUUID(),
     trace: createTraceContext(opts.trace),
     ...(opts.rememberedConversationId
       ? { rememberedConversationId: opts.rememberedConversationId }
@@ -79,18 +81,14 @@ export function createClient(opts: BrowserClientOptions = {}): BknClient {
     ...(opts.onRetry ? { onRetry: opts.onRetry } : {}),
     ...(opts.agentName ? { agentName: opts.agentName } : {}),
   };
+  if (typeof token === "function") {
+    // Live, not copied: the headers and the session caches both read
+    // `ctx.token`, and they must agree on who is calling right now. A copy
+    // taken once would keep the first user's sessions for the next one.
+    Object.defineProperty(ctx, "token", { get: () => token() ?? "", enumerable: true });
+  }
   configureVersionCheck(ctx, "memory");
   return clientForContext(ctx);
-}
-
-async function withToken(
-  init: RequestInit | undefined,
-  token: () => string | undefined | Promise<string | undefined>,
-): Promise<Headers> {
-  const headers = new Headers(init?.headers);
-  const current = await token();
-  if (current) headers.set("authorization", `Bearer ${current}`);
-  return headers;
 }
 
 export type { BknClient } from "./client.js";

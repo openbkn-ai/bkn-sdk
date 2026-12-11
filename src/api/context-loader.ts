@@ -15,6 +15,7 @@ import { HttpError, InputError, ToolError, readableServerError } from "../utils/
 import { parseBigIntJSON, stringifyBigIntJSON } from "../utils/json-bigint.js";
 import { validateQueryObjectInstanceArgs } from "../utils/query-object-instance-args.js";
 import { authFetch } from "./auth-fetch.js";
+import { callerOf } from "./caller.js";
 import { explainProfessionalToolError } from "./edition.js";
 import { buildHeaders } from "./headers.js";
 import { request } from "./http.js";
@@ -45,7 +46,7 @@ function mcpUrl(ctx: RequestContext): string {
 
 function transportSessionKey(ctx: RequestContext, knId: string): string {
   const identity = createHash("sha256")
-    .update(`bkn-context-transport:v1\0${ctx.token}`)
+    .update(`bkn-context-transport:v1\0${callerOf(ctx)}`)
     .digest("hex")
     .slice(0, 16);
   return `${mcpUrl(ctx)}\0${knId}\0${identity}`;

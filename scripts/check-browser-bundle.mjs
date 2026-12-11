@@ -49,7 +49,7 @@ if (paths[0] !== "/api/bkn-backend/v1/health" || paths.length !== 2) {
   console.error(`dist/browser.js: unexpected requests ${JSON.stringify(paths)}`);
   process.exit(1);
 }
-if (seen.some((s) => s.authorization !== "Bearer t-browser")) {
+if (seen[1]?.authorization !== "Bearer t-browser") {
   console.error("dist/browser.js: a request went out without the token from the getter");
   process.exit(1);
 }
