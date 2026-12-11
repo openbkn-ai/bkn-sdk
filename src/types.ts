@@ -115,6 +115,11 @@ export interface RequestContext {
   /** See {@link ClientOptions.onRetry}. */
   onRetry?: (notice: RetryNotice) => void;
   /**
+   * Sends every request in place of the platform's `fetch`; `insecure` then
+   * has no effect. Set by the browser entry, never resolved from the environment.
+   */
+  fetch?: typeof fetch;
+  /**
    * The token came from `BKN_TOKEN`, shadowing any `auth login` session. A 401
    * then says so — otherwise a fresh login looks broken for no visible reason.
    */

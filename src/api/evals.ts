@@ -5,6 +5,7 @@ import { z } from "zod";
 import type { RequestContext } from "../types.js";
 import { InputError, ToolError } from "../utils/errors.js";
 import { parseBigIntJSON, stringifyBigIntJSON } from "../utils/json-bigint.js";
+import { utf8ByteLength } from "../utils/utf8.js";
 import type { EvalOperationBodies } from "./eval-inputs.js";
 import { EVAL_OPERATIONS, type EvalOperation } from "./eval-operations.js";
 import { type RequestInitEx, request } from "./http.js";
@@ -79,13 +80,13 @@ const submissionInput = runInput
     answer: z
       .string()
       .refine(
-        (value) => value.trim().length > 0 && Buffer.byteLength(value) <= 262144,
+        (value) => value.trim().length > 0 && utf8ByteLength(value) <= 262144,
         "Answer must contain 1..262144 UTF-8 bytes.",
       ),
     structured_output: z
       .record(z.unknown())
       .refine(
-        (value) => Buffer.byteLength(stringifyBigIntJSON(value)) <= 262144,
+        (value) => utf8ByteLength(stringifyBigIntJSON(value)) <= 262144,
         "Structured output must not exceed 262144 UTF-8 bytes.",
       ),
   })

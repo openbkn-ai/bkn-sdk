@@ -104,6 +104,7 @@ export async function tlsFetch(
     insecure,
     retry = true,
     onRetry,
+    fetch: own,
   } = typeof transport === "object" ? transport : { insecure: transport };
   // Every outbound request funnels through here — `request()`, the MCP fetch,
   // `call`, and the multipart uploads that build their own — so this is the one
@@ -121,15 +122,17 @@ export async function tlsFetch(
   // not lose that because a caller asked for a deadline it was already meeting.
   const needsAgent = headersTimeoutMs !== undefined && headersTimeoutMs > UNDICI_HEADERS_TIMEOUT_MS;
   const send = (): Promise<Response> =>
-    !insecure && !needsAgent
-      ? fetch(url, init)
-      : (undiciFetch(url, {
-          ...(init as UndiciInit | undefined),
-          ...(init?.body === undefined || init?.body === null
-            ? {}
-            : { body: toUndiciBody(init.body) }),
-          dispatcher: dispatcherFor(insecure === true, needsAgent ? headersTimeoutMs : undefined),
-        }) as unknown as Promise<Response>);
+    own
+      ? own(url, init)
+      : !insecure && !needsAgent
+        ? fetch(url, init)
+        : (undiciFetch(url, {
+            ...(init as UndiciInit | undefined),
+            ...(init?.body === undefined || init?.body === null
+              ? {}
+              : { body: toUndiciBody(init.body) }),
+            dispatcher: dispatcherFor(insecure === true, needsAgent ? headersTimeoutMs : undefined),
+          }) as unknown as Promise<Response>);
 
   const method = String(init?.method ?? "GET").toUpperCase();
   const replayable = !(init?.body instanceof ReadableStream);
@@ -201,6 +204,13 @@ export interface Transport {
   retry?: boolean;
   /** Told before each retry sleep; the CLI prints it so a stalled command says why. */
   onRetry?: (notice: RetryNotice) => void;
+  /**
+   * Send every request through this instead. The caller who supplies it owns
+   * the wire: `insecure` and the header deadline are not applied, because
+   * neither can be handed to an arbitrary `fetch`. Retries still are. The
+   * browser entry uses it to route requests through the page that hosts it.
+   */
+  fetch?: typeof fetch;
 }
 
 export interface RetryNotice {

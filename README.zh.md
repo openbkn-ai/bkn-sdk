@@ -119,6 +119,25 @@ SDK 保留缺省，本地校验与 push 完整性检查也支持该情况。
 
 import 本包无副作用；`createClient` 显式解析配置。
 
+### 在浏览器中使用
+
+`@openbkn/bkn-sdk/browser` 是同一个客户端的网页版：单个自包含的 ES 模块，不含 Node 内置模块和 `undici`。网页没有本地登录信息，也没有环境变量，由调用方提供平台地址和身份：
+
+```ts
+import { createClient } from "@openbkn/bkn-sdk/browser";
+
+// baseUrl 默认取页面自己的源；token 可以是字符串，也可以是函数：
+// 每次请求前取一次，会话自行续期时不用额外处理。
+const bkn = createClient({ token: () => session.accessToken });
+const networks = await bkn.kn.list({ limit: 10 });
+
+// 不能接触令牌的页面（例如隔离框架中的组件）传入转发请求的 fetch，不传 token，
+// 由持有会话的一方带上身份。
+const framed = createClient({ baseUrl, fetch: forwardToHost });
+```
+
+平台不开放跨域访问，所以页面要和平台同域；部署在其他域名下的网页应用经自己的后端访问平台。版本检查与 Node 中相同。读写本地文件的方法（`kn.pull`、`skills.download` 等）在浏览器中调用会报错。没有 `insecure` 选项，证书校验由浏览器负责。
+
 ### 平台版本号与产品版本
 
 `openbkn platform info`（以及 `bkn.platform.info()`）说明当前连的是哪个平台：版本、是否与本 SDK 匹配、产品版本（edition，即社区版、专业版或企业版）、授权状态和能力清单。它不受版本预检拦截，所以平台版本不匹配时也能用；读不到的部分（令牌被拒、旧平台、health 不可达）返回 `undefined` 并附 `versionError` / `editionError` 原因，不会抛错。CLI 命令未登录也能运行，此时产品版本显示为未知；`createClient` 仍要求令牌。

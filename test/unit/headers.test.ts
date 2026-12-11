@@ -13,6 +13,10 @@ describe("buildHeaders", () => {
     expect(buildHeaders(ctx).authorization).toBe("Bearer SECRET");
   });
 
+  it("sends no authorization when there is no token (the caller's fetch authenticates)", () => {
+    expect(buildHeaders({ ...ctx, token: "" })).not.toHaveProperty("authorization");
+  });
+
   it("merges extra headers", () => {
     expect(buildHeaders(ctx, { accept: "text/csv" }).accept).toBe("text/csv");
   });

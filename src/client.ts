@@ -95,7 +95,8 @@ export async function createAuthenticatedClient(
   return client;
 }
 
-function clientForContext(ctx: RequestContext): BknClient {
+/** Build the resource namespaces over a context someone else resolved (the browser entry). */
+export function clientForContext(ctx: RequestContext): BknClient {
   return {
     ctx,
     kn: kn(ctx),
