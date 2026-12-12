@@ -1129,7 +1129,9 @@ export function vegaCommand(): Command {
     });
   resource
     .command("preview")
-    .description("Preview columns and sample rows for a logical view draft (Professional)")
+    .description(
+      "Preview fields and sample rows for an API resource or logical view draft (Professional)",
+    )
     .requiredOption("-d, --data <json>", "complete resource draft in Vega JSON format")
     .option("--precise-numbers", "retain exact decimal values in sample rows")
     .action(async (opts, cmd: Command) => {
@@ -1145,6 +1147,25 @@ export function vegaCommand(): Command {
       if (output.json || output.compact) {
         printJson(preview, output);
         return;
+      }
+      if ("api_preview" in preview) {
+        const { status_code, content_type, state, result_rows_candidates } = preview.api_preview;
+        process.stdout.write(
+          `Observed HTTP ${status_code} (${JSON.stringify(content_type || "unspecified media type")})\n`,
+        );
+        if (state === "choose_result_rows") {
+          process.stdout.write("Choose result_rows for the observed status and preview again.\n");
+          if (result_rows_candidates?.length) printJson({ result_rows_candidates }, output);
+        } else if (state === "provide_schema") {
+          process.stdout.write(
+            "Provide the response schema and field mapping or preview with a more representative sample.\n",
+          );
+        }
+        if (preview.api_definition) {
+          process.stdout.write("\nCandidate response definition\n");
+          printJson(preview.api_definition, output);
+        }
+        process.stdout.write("\n");
       }
       process.stdout.write("Columns\n");
       for (const { name, type } of preview.schema_definition) {
@@ -1683,6 +1704,11 @@ export function vegaCommand(): Command {
   guide(
     resource,
     `API RESOURCES
+  Use preview --data '<draft-json>' --json to sample an API draft. Supply category api,
+  api_effect_type read and catalog_id. On edit, supply id and omit api_definition to reuse
+  the saved operation. A new operation may omit response and schema_definition. Set result_rows
+  on the observed response status when Vega asks you to choose a path. The candidate only
+  includes the response definition. Confirm it and the field mapping before create or update.
   Create with --category api --api-definition <json> --schema-definition <json>.
   API operations are read-only and require a compatible Professional backend.
   Create and definition/schema edits perform a real upstream validation call before save;

@@ -25,6 +25,71 @@ afterEach(() => {
 });
 
 describe("API Resource CLI", () => {
+  it("prints the observed API response candidate and guidance for an ambiguous draft", async () => {
+    const draft =
+      '{"catalog_id":"c1","category":"api","api_effect_type":"read","api_definition":{"request":{"method":"GET","path":"/records"},"variables":{"minimum":{"value":1234567890.123456789012345678}}}}';
+    const sample = {
+      schema_definition: [],
+      entries: [],
+      api_definition: {
+        response: {
+          content_type: "application/json",
+          statuses: { 200: { description: "Observed response", schema: { type: "object" } } },
+        },
+      },
+      api_preview: {
+        status_code: 200,
+        content_type: "application/json",
+        state: "choose_result_rows",
+        result_rows_candidates: ["$.items", "$.orders"],
+      },
+    };
+    const fetchMock = vi.fn(async (_url: unknown, _init?: RequestInit) => Response.json(sample));
+    vi.stubGlobal("fetch", fetchMock);
+    const args = [...base, "preview", "--data", draft];
+
+    await cli().parseAsync(args, { from: "user" });
+
+    expect(String(fetchMock.mock.calls[0]?.[0])).toContain("/resources/preview");
+    expect(fetchMock.mock.calls[0]?.[1]?.body).toBe(draft);
+    const output = vi.mocked(process.stdout.write);
+    const text = output.mock.calls.map(([chunk]) => String(chunk)).join("");
+    expect(text).toContain("Observed HTTP 200");
+    expect(text).toContain("Choose result_rows");
+    expect(text).toContain("$.items");
+    expect(text).toContain("Candidate response definition");
+    expect(text).toContain("Observed response");
+
+    output.mockClear();
+    await cli()
+      .option("--json")
+      .parseAsync(["--json", ...args], { from: "user" });
+    expect(JSON.parse(output.mock.calls.map(([chunk]) => String(chunk)).join(""))).toEqual(sample);
+  });
+
+  it("accepts a null API definition and validation when previewing a saved resource", async () => {
+    const draft = {
+      catalog_id: "c1",
+      id: "r1",
+      category: "api",
+      api_effect_type: "read",
+      api_definition: null,
+      validation: null,
+    };
+    const sample = {
+      schema_definition: [],
+      entries: [],
+      api_preview: { status_code: 204, content_type: "", state: "provide_schema" },
+    };
+    const fetchMock = vi.fn(async (_url: unknown, _init?: RequestInit) => Response.json(sample));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await cli().parseAsync([...base, "preview", "--data", JSON.stringify(draft)], { from: "user" });
+
+    expect(String(fetchMock.mock.calls[0]?.[0])).toContain("/resources/preview");
+    expect(JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body))).toEqual(draft);
+  });
+
   it("creates a read-only API and preserves numeric definition and schema metadata", async () => {
     const fetchMock = vi.fn(
       async (_url: unknown, _init?: RequestInit) => new Response('{"id":"r1"}'),

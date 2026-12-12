@@ -63,6 +63,7 @@ export class DryRunSignal extends Error {
 
 /** Whatever shape a caller passes headers in. */
 type HeaderInput = Headers | Record<string, string> | Array<[string, string]> | undefined;
+const SECRET_HEADER = /authorization|cookie|token|api[-_]key/i;
 
 /** Header values that identify the caller are replaced, never printed. */
 function redact(headers: HeaderInput): Record<string, string> {
@@ -75,20 +76,33 @@ function redact(headers: HeaderInput): Record<string, string> {
         : Object.entries(headers ?? {});
   for (const [k, v] of entries) {
     const key = String(k);
-    out[key] = /authorization|cookie|token|api-key/i.test(key) ? "<redacted>" : String(v);
+    out[key] = SECRET_HEADER.test(key) ? "<redacted>" : String(v);
   }
   return out;
 }
 
 /** Field names whose value is a credential wherever it appears. */
-const SECRET_FIELD =
-  /^(bkn_token|token|access_token|refresh_token|run_token|task_token|password|secret|api_key)$/i;
+const SECRET_FIELDS = new Set([
+  "bkn_token",
+  "token",
+  "access_token",
+  "refresh_token",
+  "run_token",
+  "task_token",
+  "password",
+  "secret",
+  "api_key",
+]);
+const SECRET_API_QUERY_PARAMETERS = new Set([
+  ...Array.from(SECRET_FIELDS, (name) => name.replaceAll("_", "")),
+  "clientsecret",
+]);
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
 }
 
-/** Only Catalog connector_config variables use value/sensitive wrappers. */
+/** Catalog and API Resource configuration variables use value/sensitive wrappers. */
 function redactCatalogVariables(variables: unknown): unknown {
   if (!isRecord(variables)) return "<redacted>";
   return Object.fromEntries(
@@ -104,7 +118,7 @@ function redactCatalogVariables(variables: unknown): unknown {
       ) {
         return [name, "<redacted>"];
       }
-      const secret = spec.sensitive === true || SECRET_FIELD.test(name);
+      const secret = spec.sensitive === true || SECRET_FIELDS.has(name.toLowerCase());
       return [
         name,
         Object.fromEntries(
@@ -118,29 +132,84 @@ function redactCatalogVariables(variables: unknown): unknown {
   );
 }
 
+function redactAPIQueryParameter(parameter: unknown): unknown {
+  if (!isRecord(parameter) || typeof parameter.name !== "string") return redactBody(parameter);
+  const name = parameter.name
+    .trim()
+    .toLowerCase()
+    .replace(/^x[_-]?/, "")
+    .replace(/[-_]/g, "");
+  if (!SECRET_API_QUERY_PARAMETERS.has(name)) return redactBody(parameter);
+  return Object.fromEntries(
+    Object.entries(parameter).map(([key, value]) => [
+      key,
+      key === "value" || key === "default_value" ? "<redacted>" : redactBody(value),
+    ]),
+  );
+}
+
+function redactAPIRequest(request: Record<string, unknown>): unknown {
+  return Object.fromEntries(
+    Object.entries(request).map(([key, value]) => {
+      if (key === "headers" && value != null) {
+        // API Resource authors can pass credentials under any header name.
+        const headers = isRecord(value)
+          ? Object.fromEntries(Object.keys(value).map((name) => [name, "<redacted>"]))
+          : "<redacted>";
+        return [key, headers];
+      }
+      if (key === "parameters" && Array.isArray(value)) {
+        return [key, value.map(redactAPIQueryParameter)];
+      }
+      return [key, redactBody(value)];
+    }),
+  );
+}
+
 /**
  * The same rule as headers, applied to the body: a credential can travel as a
  * field too — `sandbox run --pass-token` puts one in `bkn_token` so the
  * sandbox can call BKN as the caller — and a preview is something a caller
  * pastes into a terminal, an issue, or a log.
  */
-function redactBody(body: unknown, catalogConfig = false): unknown {
+function redactBody(body: unknown, configuration?: "connector_config" | "api_definition"): unknown {
   if (body instanceof Decimal) return body;
   if (Array.isArray(body)) return body.map((value) => redactBody(value));
   if (!body || typeof body !== "object") return body;
   const source = body as Record<string, unknown>;
   return Object.fromEntries(
     Object.entries(source).map(([key, value]) => {
-      if (key === "variables" && catalogConfig) {
+      if (key === "variables" && configuration) {
         return [key, redactCatalogVariables(value)];
+      }
+      if (configuration === "api_definition" && key === "request" && isRecord(value)) {
+        return [key, redactAPIRequest(value)];
+      }
+      if (
+        configuration === "connector_config" &&
+        key === "request" &&
+        isRecord(value) &&
+        isRecord(value.headers)
+      ) {
+        const { headers, ...request } = value;
+        const redactedHeaders = Object.fromEntries(
+          Object.entries(headers).map(([name, entry]) => [
+            name,
+            SECRET_HEADER.test(name) ? "<redacted>" : redactBody(entry),
+          ]),
+        );
+        return [
+          key,
+          { ...(redactBody(request) as Record<string, unknown>), headers: redactedHeaders },
+        ];
       }
       if (key === "connector_config" || key === "api_definition") {
         return [
           key,
-          value === null ? null : isRecord(value) ? redactBody(value, true) : "<redacted>",
+          value === null ? null : isRecord(value) ? redactBody(value, key) : "<redacted>",
         ];
       }
-      return [key, SECRET_FIELD.test(key) ? "<redacted>" : redactBody(value)];
+      return [key, SECRET_FIELDS.has(key.toLowerCase()) ? "<redacted>" : redactBody(value)];
     }),
   );
 }
