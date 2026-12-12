@@ -734,7 +734,7 @@ describe("derived logical view preview", () => {
     expect(fetchMock.mock.calls[1]?.[1].body).toContain('"scaling_factor":100.0');
   });
 
-  it("preserves derived schema numbers when previewing edits from a mixed detail response", async () => {
+  it("preserves derived schema numbers when previewing edits from a precise detail read", async () => {
     const schema = {
       name: "total",
       original_name: "AMOUNT",
@@ -760,9 +760,9 @@ describe("derived logical view preview", () => {
     const sdk = resources(ctx);
     const {
       entries: [view, table],
-    } = await sdk.get(["view", "table"]);
+    } = await sdk.get(["view", "table"], { preciseNumbers: true });
     const attributes = view?.schema_definition?.[0]?.attributes;
-    expect(table?.schema_definition?.[0]?.attributes?.scaling_factor).toBe(100);
+    expect(table?.schema_definition?.[0]?.attributes?.scaling_factor).toBeInstanceOf(Decimal);
     await sdk.preview({
       ...draft,
       id: view?.id,
@@ -838,6 +838,37 @@ describe("editing logical view definitions", () => {
   ] satisfies PreviewResourceRequest[];
 
   it.each(drafts)(
+    "reads $logical_type details with native fractional numbers by default",
+    async (draft) => {
+      const threshold = 1.25;
+      mockFetch({
+        entries: [
+          resourceFixture({
+            ...draft,
+            logical_view_definition: {
+              ...draft.logical_view_definition,
+              filter_condition: {
+                ...draft.logical_view_definition.filter_condition,
+                value: threshold,
+              },
+            },
+            schema_definition: [{ ...schema[0], attributes: { threshold } }],
+          }),
+        ],
+      });
+      const sdk = resources(ctx);
+
+      for (const options of [undefined, { preciseNumbers: false }]) {
+        const view = firstResource(await sdk.get("r-1", options));
+        expect(view.logical_view_definition).toMatchObject({
+          filter_condition: { value: threshold },
+        });
+        expect(view.schema_definition?.[0]?.attributes?.threshold).toBe(threshold);
+      }
+    },
+  );
+
+  it.each(drafts)(
     "preserves $logical_type fixed filter decimals from detail through save",
     async (draft) => {
       const threshold = "1.00000000000000001";
@@ -851,7 +882,7 @@ describe("editing logical view definitions", () => {
       });
       vi.stubGlobal("fetch", fetchMock);
       const sdk = resources(ctx);
-      const view = firstResource(await sdk.get("r-1"));
+      const view = firstResource(await sdk.get("r-1", { preciseNumbers: true }));
       const preview = await sdk.preview({
         ...draft,
         id: view.id,

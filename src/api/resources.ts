@@ -337,14 +337,14 @@ export async function listResources(
   return ListResourcesResponse.parse(result);
 }
 
-function parseResourceDetailsWithPreciseDefinitions(text: string, preciseNumbers = false): unknown {
+function parseResourceDetailsWithPreciseDefinitions(text: string): unknown {
   type ResourceDetails = { entries?: Record<string, unknown>[] };
   // Fixed fields must retain their wire number types for Resource validation.
   const details = parseBigIntJSON(text) as ResourceDetails | null;
   if (!Array.isArray(details?.entries)) return details;
 
-  let precise: Required<ResourceDetails> | undefined;
-  const definitionFields = [
+  const precise = parsePreciseJSON(text) as Required<ResourceDetails>;
+  const fields = [
     "schema_definition",
     "api_definition",
     "logical_view_definition",
@@ -352,22 +352,6 @@ function parseResourceDetailsWithPreciseDefinitions(text: string, preciseNumbers
   ];
   for (const [index, entry] of details.entries.entries()) {
     if (entry === null || typeof entry !== "object") continue;
-    let fields = definitionFields;
-    if (!preciseNumbers) {
-      if (entry.category !== "logical_view") continue;
-      // Editing drafts reuses fixed filters and, for derived views, source field metadata.
-      switch (entry.logical_type) {
-        case "derived":
-          fields = ["schema_definition", "logical_view_definition"];
-          break;
-        case "composite":
-          fields = ["logical_view_definition"];
-          break;
-        default:
-          continue;
-      }
-    }
-    precise ??= parsePreciseJSON(text) as Required<ResourceDetails>;
     const exactEntry = precise.entries[index]!;
     for (const field of fields) {
       if (Object.hasOwn(exactEntry, field)) entry[field] = exactEntry[field];
@@ -383,7 +367,9 @@ export async function getResource(
 ): Promise<BatchResourcesResponse> {
   const ids = Array.isArray(id) ? id : [id];
   const result = await request<unknown>(ctx, `${BASE}/${ids.map(encodeURIComponent).join(",")}`, {
-    responseParser: (text) => parseResourceDetailsWithPreciseDefinitions(text, opts.preciseNumbers),
+    responseParser: opts.preciseNumbers
+      ? parseResourceDetailsWithPreciseDefinitions
+      : parseBigIntJSON,
     query: {
       ignore_missing: opts.ignoreMissing === undefined ? undefined : String(opts.ignoreMissing),
     },
