@@ -5,13 +5,14 @@
 import { Command } from "commander";
 import type { APIDefinition } from "../api/api-definition.js";
 import {
+  type CompositeLogicalViewDefinition,
   type PreviewResourceRequest,
   ResourceCategory,
   type ResourceIndexConfig,
   type ResourceProperty,
   type ResourcePropertyUpdate,
   type SQLQueryViewDefinition,
-  parseSQLQueryViewSchema,
+  parsePreviewedViewSchema,
 } from "../api/resources.js";
 import {
   DiscoverScheduleSort,
@@ -1128,11 +1129,15 @@ export function vegaCommand(): Command {
     });
   resource
     .command("preview")
-    .description("Preview a SQL query view draft's columns and sample rows (Professional)")
+    .description("Preview columns and sample rows for a logical view draft (Professional)")
     .requiredOption("-d, --data <json>", "complete resource draft in Vega JSON format")
     .option("--precise-numbers", "retain exact decimal values in sample rows")
     .action(async (opts, cmd: Command) => {
-      const draft = parseJsonObject(opts.data, "--data") as PreviewResourceRequest;
+      const draft = parseJsonObject(
+        opts.data,
+        "--data",
+        parsePreciseJSON,
+      ) as PreviewResourceRequest;
       const preview = await clientFrom(cmd).resource.preview(draft, {
         preciseNumbers: opts.preciseNumbers === true,
       });
@@ -1160,7 +1165,7 @@ export function vegaCommand(): Command {
       "--category <category>",
       "resource category: dataset | logical_view | api (logical_view and api: Professional)",
     )
-    .option("--logical-type <type>", "logical view type: derived | query")
+    .option("--logical-type <type>", "logical view type: derived | query | composite")
     .option("--api-definition <json>", "complete API HTTP operation definition")
     .option(
       "--api-effect-type <type>",
@@ -1171,7 +1176,10 @@ export function vegaCommand(): Command {
     .option("--id <id>", "explicit resource id")
     .option("--tags <t1,t2>", "comma-separated tags")
     .option("--description <s>", "description")
-    .option("--schema-definition <json>", "schema_definition JSON array (required for query views)")
+    .option(
+      "--schema-definition <json>",
+      "schema_definition JSON array from preview for query and composite views",
+    )
     .option("--index-config <json>", "index_config JSON object")
     .option("--logical-view-definition <json>", "logical_view_definition JSON object")
     .action(async (opts, cmd: Command) => {
@@ -1185,9 +1193,12 @@ export function vegaCommand(): Command {
       if (
         opts.category === "logical_view" &&
         opts.logicalType !== "derived" &&
-        opts.logicalType !== "query"
+        opts.logicalType !== "query" &&
+        opts.logicalType !== "composite"
       ) {
-        throw new InputError("--logical-type derived or query is required for logical_view");
+        throw new InputError(
+          "--logical-type derived, query, or composite is required for logical_view",
+        );
       }
       if (opts.category !== "logical_view" && opts.logicalType !== undefined) {
         throw new InputError("--logical-type is only valid for logical_view");
@@ -1198,7 +1209,11 @@ export function vegaCommand(): Command {
           : undefined;
       const logicalViewDefinition =
         opts.logicalViewDefinition !== undefined
-          ? parseJsonObject(opts.logicalViewDefinition, "--logical-view-definition")
+          ? parseJsonObject(
+              opts.logicalViewDefinition,
+              "--logical-view-definition",
+              parsePreciseJSON,
+            )
           : undefined;
       if (opts.category === "logical_view" && opts.logicalType === "derived") {
         if (!schemaDefinition?.length) {
@@ -1224,12 +1239,16 @@ export function vegaCommand(): Command {
             "--logical-view-definition requires source_resource_id for logical_view",
           );
         }
-      } else if (opts.category === "logical_view" && opts.logicalType === "query") {
+      } else if (opts.category === "logical_view") {
         if (!schemaDefinition?.length) {
-          throw new InputError("--schema-definition from preview is required for query views");
+          throw new InputError(
+            "--schema-definition from preview is required for query and composite views",
+          );
         }
         if (logicalViewDefinition === undefined) {
-          throw new InputError("--logical-view-definition is required for query views");
+          throw new InputError(
+            "--logical-view-definition is required for query and composite views",
+          );
         }
       } else if (logicalViewDefinition !== undefined) {
         throw new InputError("--logical-view-definition is only valid for logical_view");
@@ -1258,6 +1277,28 @@ export function vegaCommand(): Command {
             }
           : {}),
       };
+      if (opts.category === "logical_view" && opts.logicalType !== "derived") {
+        const definition =
+          opts.logicalType === "composite"
+            ? {
+                logicalType: "composite" as const,
+                logicalViewDefinition: logicalViewDefinition as CompositeLogicalViewDefinition,
+              }
+            : {
+                logicalType: "query" as const,
+                logicalViewDefinition: logicalViewDefinition as SQLQueryViewDefinition,
+              };
+        printJson(
+          await clientFrom(cmd).resource.create({
+            ...common,
+            ...definition,
+            category: "logical_view",
+            schemaDefinition: parsePreviewedViewSchema(schemaDefinition),
+          }),
+          outputOptions(cmd),
+        );
+        return;
+      }
       printJson(
         await clientFrom(cmd).resource.create(
           opts.category === "api"
@@ -1281,30 +1322,22 @@ export function vegaCommand(): Command {
                     }
                   : {}),
               }
-            : opts.category === "logical_view" && opts.logicalType === "query"
+            : opts.category === "logical_view"
               ? {
                   ...common,
                   category: "logical_view",
-                  logicalType: "query",
-                  logicalViewDefinition: logicalViewDefinition as SQLQueryViewDefinition,
-                  schemaDefinition: parseSQLQueryViewSchema(schemaDefinition),
+                  logicalType: "derived",
+                  logicalViewDefinition: logicalViewDefinition as { source_resource_id: string },
+                  schemaDefinition: schemaDefinition as (ResourceProperty & {
+                    original_name: string;
+                    type: string;
+                  })[],
                 }
-              : opts.category === "logical_view"
-                ? {
-                    ...common,
-                    category: "logical_view",
-                    logicalType: "derived",
-                    logicalViewDefinition: logicalViewDefinition as { source_resource_id: string },
-                    schemaDefinition: schemaDefinition as (ResourceProperty & {
-                      original_name: string;
-                      type: string;
-                    })[],
-                  }
-                : {
-                    ...common,
-                    category: "dataset",
-                    ...(schemaDefinition !== undefined ? { schemaDefinition } : {}),
-                  },
+              : {
+                  ...common,
+                  category: "dataset",
+                  ...(schemaDefinition !== undefined ? { schemaDefinition } : {}),
+                },
         ),
         outputOptions(cmd),
       );
@@ -1319,7 +1352,7 @@ export function vegaCommand(): Command {
     .option("--description <s>", "description")
     .option(
       "--schema-definition <json>",
-      "replacement schema_definition JSON array (required for query views). Each field needs a boolean filterable value.",
+      "replacement schema_definition JSON array (required for query and composite views). Each field needs a boolean filterable value.",
     )
     .option("--index-config <json>", "replacement index_config JSON object")
     .option("--logical-view-definition <json>", "replacement logical_view_definition JSON object")
@@ -1359,6 +1392,7 @@ export function vegaCommand(): Command {
                 logicalViewDefinition: parseJsonObject(
                   opts.logicalViewDefinition,
                   "--logical-view-definition",
+                  parsePreciseJSON,
                 ),
               }
             : {}),
@@ -1733,14 +1767,18 @@ QUERYING DIRECTLY
 CREATING A LOGICAL VIEW
   resource create --category logical_view --logical-type derived uses a --logical-view-definition
   object with source_resource_id and a non-empty --schema-definition array. Supply name (alias),
-  original_name (source field), and type on each field.
+  original_name (source field), display_name, and type on each field.
   For a custom SQL view, use --logical-type query and a definition with query_format "sql"
   and query text. SQL tables may be joined or combined with UNION within a physical catalog.
+  For a composite view, use --logical-type composite and a root inner_join, left_join,
+  union or union_all over physical table resources in the same catalog.
   Run resource preview --data '<draft-json>' with --json (Professional). Supply catalog_id,
   category, logical_type and logical_view_definition. Add id when editing. A new draft can be
-  unnamed. Use the returned schema_definition in --schema-definition for create or update.
+  unnamed. Include the current schema_definition field mappings in a derived draft. For query
+  and composite drafts, omit schema_definition to have Vega infer the output fields. Use the
+  returned schema_definition in --schema-definition for create or update.
   Edit display_name, description and filterable as needed, and preserve column names, types
-  and order. If Vega rejects the write because the output changed, preview the SQL again.
+  and order. If Vega rejects the write because the output changed, preview the draft again.
 
 BUILDING AN INDEX
   index-capabilities lists available fulltext analyzer IDs and their check time. Read it

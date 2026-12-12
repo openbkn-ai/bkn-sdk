@@ -571,6 +571,114 @@ describe("vega resource writes", () => {
     expect(preview).toHaveBeenCalledTimes(1);
   });
 
+  it("previews a derived view with its current field mappings and precise fixed filter", async () => {
+    suppressOutput();
+    const value = "123456789.1234567890123456789";
+    const schema = [
+      { name: "total", display_name: "Total", original_name: "amount", type: "decimal" },
+    ];
+    const draft = {
+      id: "view",
+      catalog_id: "c-1",
+      category: "logical_view",
+      logical_type: "derived",
+      logical_view_definition: {
+        source_resource_id: "orders",
+        filter_condition: { field: "amount", operation: "gt", value: "decimal-value" },
+      },
+      schema_definition: schema,
+    };
+    const json = JSON.stringify(draft).replace('"decimal-value"', value);
+    const preview = mockFetch({
+      schema_definition: [{ ...schema[0], filterable: true }],
+      entries: [],
+    });
+    await cli().parseAsync([...cliBase, "resource", "preview", "--data", json], { from: "user" });
+
+    const request = preview.mock.calls[0]?.[1];
+    expect(request?.method).toBe("POST");
+    expect(String(request?.body)).toContain(`"value":${value}`);
+    expect(JSON.parse(String(request?.body))).toEqual(JSON.parse(json));
+  });
+
+  it("previews, creates and updates composite views without rounding fixed filter values", async () => {
+    suppressOutput();
+    const value = "123456789.1234567890123456789";
+    const definition = {
+      id: "combined",
+      type: "union",
+      inputs: ["orders", "archive"].map((id) => ({
+        id,
+        type: "resource",
+        resource_id: id,
+        columns: [{ source_field: "amount", output_field: "amount" }],
+        filter_condition: { field: "amount", operation: "gt", value: "decimal-value" },
+      })),
+    };
+    const schema = [{ name: "amount", type: "decimal", filterable: true }];
+    const draft = {
+      catalog_id: "c-1",
+      category: "logical_view",
+      logical_type: "composite",
+      logical_view_definition: definition,
+    };
+    const definitionJson = JSON.stringify(definition).replaceAll('"decimal-value"', value);
+    const draftJson = JSON.stringify(draft).replaceAll('"decimal-value"', value);
+    const expectCompositeBody = (raw: unknown) => {
+      expect(String(raw).split(`"value":${value}`)).toHaveLength(3);
+      expect(JSON.parse(String(raw))).toMatchObject(JSON.parse(draftJson));
+    };
+    const args = [...cliBase, "resource"];
+    const preview = mockFetch({ schema_definition: schema, entries: [] });
+    await cli().parseAsync([...args, "preview", "--data", draftJson], { from: "user" });
+    expectCompositeBody(preview.mock.calls[0]?.[1]?.body);
+
+    const writeOptions = [
+      "--logical-view-definition",
+      definitionJson,
+      "--schema-definition",
+      JSON.stringify(schema),
+    ];
+    const create = mockFetch({ id: "view" });
+    await cli().parseAsync(
+      [
+        ...args,
+        "create",
+        "--catalog-id",
+        "c-1",
+        "--name",
+        "Orders",
+        "--category",
+        "logical_view",
+        "--logical-type",
+        "composite",
+        ...writeOptions,
+      ],
+      { from: "user" },
+    );
+    expectCompositeBody(create.mock.calls[0]?.[1]?.body);
+
+    const update = mockFetch({
+      entries: [
+        {
+          ...draft,
+          id: "view",
+          name: "Orders",
+          status: "active",
+          source_identifier: "view",
+          update_time: 7,
+          create_time: 1,
+          creator: { id: "u", type: "user" },
+          updater: { id: "u", type: "user" },
+        },
+      ],
+    });
+    await cli().parseAsync([...args, "update", "view", ...writeOptions], { from: "user" });
+    const request = update.mock.calls[1]?.[1];
+    expect(request?.method).toBe("PUT");
+    expectCompositeBody(request?.body);
+  });
+
   it.each([
     { entries: [], sample: "(no results)" },
     { entries: [{ region: "NE" }], sample: "NE" },
