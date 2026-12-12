@@ -306,7 +306,12 @@ export type {
 
 export type {
   BatchResourcesResponse,
+  CompositeLogicalViewDefinition,
+  CompositeViewResourceNode,
   CreateResourceRequest,
+  DerivedLogicalViewDefinition,
+  DerivedResourcePreview,
+  LogicalViewOutputProperty,
   SQLQueryViewDefinition,
   SQLQueryViewProperty,
   ResourcePreview,

@@ -35,7 +35,7 @@ export function resources(ctx: RequestContext) {
     list: (opts?: ListResourcesOptions) => listResources(ctx, opts),
     get: (id: string | string[], opts?: { ignoreMissing?: boolean; preciseNumbers?: boolean }) =>
       getResource(ctx, id, opts),
-    preview: (req: PreviewResourceRequest, opts?: PreviewResourceOptions) =>
+    preview: <Draft extends PreviewResourceRequest>(req: Draft, opts?: PreviewResourceOptions) =>
       previewResource(ctx, req, opts),
     create: (req: CreateResourceRequest) => createResource(ctx, req),
     delete: (id: string | string[], opts?: Parameters<typeof deleteResource>[2]) =>

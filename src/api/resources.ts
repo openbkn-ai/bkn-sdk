@@ -20,8 +20,8 @@ import { request } from "./http.js";
 const BASE = "/api/vega-backend/v1/resources";
 // Vega allows 60 seconds each for schema probing and sampling. Leave time for source checks.
 const RESOURCE_PREVIEW_TIMEOUT_MS = 150_000;
-// Saving a SQL query view runs one schema probe before persisting the resource.
-const SQL_QUERY_VIEW_SAVE_TIMEOUT_MS = 90_000;
+// Saving a query or composite view probes its output schema before persisting the resource.
+const PREVIEWED_VIEW_SAVE_TIMEOUT_MS = 90_000;
 
 function normalizeDocumentIDs(documentIds: string | string[]): string[] {
   const ids: string[] = [];
@@ -380,8 +380,8 @@ export async function getResource(
 function resourceWriteTimeout(body: unknown): number | undefined {
   if (!body || typeof body !== "object") return undefined;
   const { category, logical_type } = body as ResourceLike;
-  return category === "logical_view" && logical_type === "query"
-    ? SQL_QUERY_VIEW_SAVE_TIMEOUT_MS
+  return category === "logical_view" && (logical_type === "query" || logical_type === "composite")
+    ? PREVIEWED_VIEW_SAVE_TIMEOUT_MS
     : undefined;
 }
 
@@ -409,12 +409,86 @@ const SQLQueryViewDefinition = z
   .transform(({ query_format, query }) => ({ query_format, query }));
 export type SQLQueryViewDefinition = z.infer<typeof SQLQueryViewDefinition>;
 
+const nonBlankIdentifier = z.string().refine((value) => value.trim().length > 0);
+const DerivedLogicalViewDefinition = z.object({
+  source_resource_id: nonBlankIdentifier,
+  filter_condition: z.unknown().optional(),
+});
+export type DerivedLogicalViewDefinition = z.infer<typeof DerivedLogicalViewDefinition>;
+
+const DerivedViewProperty = ResourcePropertySchema.and(
+  z.object({
+    name: nonBlankIdentifier,
+    display_name: nonBlankIdentifier,
+    original_name: nonBlankIdentifier,
+    type: nonBlankIdentifier,
+  }),
+);
+const DerivedViewPreviewFields = z.array(DerivedViewProperty).min(1);
+
+const CompositeViewColumn = z
+  .object({ source_field: nonBlankIdentifier, output_field: nonBlankIdentifier })
+  .strict();
+const compositeNode = {
+  id: nonBlankIdentifier,
+  filter_condition: z
+    .custom<Record<string, unknown>>((value) => {
+      if (typeof value !== "object" || value === null) return false;
+      const prototype = Object.getPrototypeOf(value);
+      return prototype === Object.prototype || prototype === null;
+    }, "Expected a filter condition object")
+    .nullish(),
+};
+const CompositeViewResourceNode = z
+  .object({
+    ...compositeNode,
+    type: z.literal("resource"),
+    resource_id: nonBlankIdentifier,
+    columns: z.array(CompositeViewColumn),
+  })
+  .strict();
+export type CompositeViewResourceNode = z.infer<typeof CompositeViewResourceNode>;
+
+const CompositeLogicalViewDefinition = z.discriminatedUnion("type", [
+  z
+    .object({
+      ...compositeNode,
+      type: z.enum(["inner_join", "left_join"]),
+      left: CompositeViewResourceNode,
+      right: CompositeViewResourceNode,
+      on: z
+        .array(
+          z.object({ left_field: nonBlankIdentifier, right_field: nonBlankIdentifier }).strict(),
+        )
+        .min(1),
+    })
+    .strict(),
+  z
+    .object({
+      ...compositeNode,
+      type: z.enum(["union", "union_all"]),
+      inputs: z
+        .array(CompositeViewResourceNode.extend({ columns: z.array(CompositeViewColumn).min(1) }))
+        .min(2),
+    })
+    .strict(),
+]);
+export type CompositeLogicalViewDefinition = z.infer<typeof CompositeLogicalViewDefinition>;
+
+function parseCompositeViewDefinition(definition: unknown): CompositeLogicalViewDefinition {
+  const parsed = CompositeLogicalViewDefinition.safeParse(definition);
+  if (!parsed.success) {
+    throw new InputError(
+      "A composite view definition requires a single JOIN or UNION operation over resource nodes",
+    );
+  }
+  return parsed.data;
+}
+
 /** The resource draft in its wire format. */
 export type PreviewResourceRequest = {
   catalog_id: string;
   category: "logical_view";
-  logical_type: "query";
-  logical_view_definition: SQLQueryViewDefinition;
   /** Supply the existing resource ID when previewing edits. */
   id?: string;
   name?: string;
@@ -425,38 +499,55 @@ export type PreviewResourceRequest = {
   index_config?: ResourceIndexConfig;
   /** Accepted for reuse of an edit draft; only writes enforce this version. */
   expected_update_time?: number;
-  schema_definition?: null;
-};
+} & (
+  | {
+      logical_type: "derived";
+      logical_view_definition: DerivedLogicalViewDefinition;
+      /** The current ordered field mappings and their metadata. */
+      schema_definition: z.infer<typeof DerivedViewPreviewFields>;
+    }
+  | {
+      logical_type: "query";
+      logical_view_definition: SQLQueryViewDefinition;
+      schema_definition?: null;
+    }
+  | {
+      logical_type: "composite";
+      logical_view_definition: CompositeLogicalViewDefinition;
+      schema_definition?: null;
+    }
+);
 
 export interface PreviewResourceOptions {
-  /** Decode fractional and exponent-form JSON numbers as Decimal values. */
+  /** Decode fractional and exponent-form numbers in sample rows as Decimal values. */
   preciseNumbers?: boolean;
 }
 
-const SQLQueryViewProperty = z.object({
+const LogicalViewOutputProperty = z.object({
   name: z.string().min(1),
   type: z.string().min(1),
   filterable: z.boolean(),
   display_name: z.string().optional(),
   description: z.string().optional(),
 });
-export type SQLQueryViewProperty = z.infer<typeof SQLQueryViewProperty>;
+export type LogicalViewOutputProperty = z.infer<typeof LogicalViewOutputProperty>;
+export type SQLQueryViewProperty = LogicalViewOutputProperty;
 
-const SQLQueryViewSchema = z.array(SQLQueryViewProperty).min(1);
+const PreviewedViewSchema = z.array(LogicalViewOutputProperty).min(1);
 
-/** Only the output identity and editable field metadata belong in a SQL view write. */
-export function parseSQLQueryViewSchema(schema: unknown): SQLQueryViewProperty[] {
-  const parsed = SQLQueryViewSchema.safeParse(schema);
+/** Keep the output identity and editable field metadata in their preview order. */
+export function parsePreviewedViewSchema(schema: unknown): LogicalViewOutputProperty[] {
+  const parsed = PreviewedViewSchema.safeParse(schema);
   if (!parsed.success) {
     throw new InputError(
-      "SQL query views require a non-empty schemaDefinition from preview with name, type, and boolean filterable for each field",
+      "Query and composite views require a non-empty schemaDefinition from preview with name, type, and boolean filterable for each field",
     );
   }
   return parsed.data;
 }
 
 const ResourcePreview = z.object({
-  schema_definition: z.array(ResourcePropertySchema.and(SQLQueryViewProperty)).min(1),
+  schema_definition: z.array(ResourcePropertySchema.and(LogicalViewOutputProperty)).min(1),
   // Validate the row shape without rebuilding its keys. SQL aliases can be any supported name.
   entries: z.array(
     z.custom<Record<string, unknown>>(
@@ -466,6 +557,25 @@ const ResourcePreview = z.object({
   ),
 });
 export type ResourcePreview = z.infer<typeof ResourcePreview>;
+
+const DerivedResourcePreview = ResourcePreview.extend({
+  schema_definition: z.array(DerivedViewProperty.and(LogicalViewOutputProperty)).min(1),
+});
+export type DerivedResourcePreview = z.infer<typeof DerivedResourcePreview>;
+
+type PreviewResult<Draft extends PreviewResourceRequest> = Draft extends { logical_type: "derived" }
+  ? DerivedResourcePreview
+  : ResourcePreview;
+
+function parseResourcePreviewWithPreciseSchema(text: string): unknown {
+  const preview = parseBigIntJSON(text) as { schema_definition?: unknown } | null;
+  if (!Array.isArray(preview?.schema_definition)) return preview;
+
+  // The schema can be submitted on save and must preserve source metadata numbers.
+  const precise = parsePreciseJSON(text) as { schema_definition: unknown };
+  preview.schema_definition = precise.schema_definition;
+  return preview;
+}
 
 /** Keep the original SQL and let Vega resolve the sources from it. */
 function parseSQLQueryViewDefinition(definition: unknown): SQLQueryViewDefinition {
@@ -478,6 +588,11 @@ function parseSQLQueryViewDefinition(definition: unknown): SQLQueryViewDefinitio
   return parsed.data;
 }
 
+export function previewResource<Draft extends PreviewResourceRequest>(
+  ctx: RequestContext,
+  draft: Draft,
+  opts?: PreviewResourceOptions,
+): Promise<PreviewResult<Draft>>;
 export async function previewResource(
   ctx: RequestContext,
   draft: PreviewResourceRequest,
@@ -486,21 +601,58 @@ export async function previewResource(
   if (!draft || typeof draft.catalog_id !== "string" || !draft.catalog_id.trim()) {
     throw new InputError("catalog_id is required for a resource preview");
   }
-  if (draft.category !== "logical_view" || draft.logical_type !== "query") {
-    throw new InputError("resource preview currently supports SQL query logical views");
+  if (
+    draft.category !== "logical_view" ||
+    (draft.logical_type !== "query" &&
+      draft.logical_type !== "composite" &&
+      draft.logical_type !== "derived")
+  ) {
+    throw new InputError(
+      "resource preview supports derived, composite, and SQL query logical views",
+    );
   }
-  const { schema_definition, logical_view_definition, ...body } = draft;
-  const definition = parseSQLQueryViewDefinition(logical_view_definition);
-  if (schema_definition != null) {
-    throw new InputError("Vega infers schema_definition for SQL-defined views");
+
+  let body = draft;
+  if (draft.logical_type === "derived") {
+    if (!DerivedLogicalViewDefinition.safeParse(draft.logical_view_definition).success) {
+      throw new InputError(
+        "logical_view_definition.source_resource_id is required for derived views",
+      );
+    }
+    if (!DerivedViewPreviewFields.safeParse(draft.schema_definition).success) {
+      throw new InputError(
+        "derived view preview requires a non-empty schema_definition with name, display_name, original_name, and type for each field",
+      );
+    }
+  } else {
+    const { schema_definition, ...draftWithoutSchema } = draft;
+    if (schema_definition != null) {
+      throw new InputError("Vega infers schema_definition during query and composite view preview");
+    }
+    body =
+      draftWithoutSchema.logical_type === "composite"
+        ? {
+            ...draftWithoutSchema,
+            logical_view_definition: parseCompositeViewDefinition(
+              draftWithoutSchema.logical_view_definition,
+            ),
+          }
+        : {
+            ...draftWithoutSchema,
+            logical_view_definition: parseSQLQueryViewDefinition(
+              draftWithoutSchema.logical_view_definition,
+            ),
+          };
   }
   const result = await request(ctx, `${BASE}/preview`, {
     method: "POST",
-    body: { ...body, logical_view_definition: definition },
-    responseParser: opts.preciseNumbers ? parsePreciseJSON : parseBigIntJSON,
+    body,
+    responseParser: opts.preciseNumbers ? parsePreciseJSON : parseResourcePreviewWithPreciseSchema,
     timeoutMs: RESOURCE_PREVIEW_TIMEOUT_MS,
   });
-  return ResourcePreview.parse(result);
+  return draft.logical_type === "derived"
+    ? DerivedResourcePreview.parse(result)
+    : ResourcePreview.parse(result);
 }
 
 export type CreateResourceRequest =
@@ -531,22 +683,20 @@ export type CreateResourceRequest =
       schema?: never;
       sourceIdentifier?: never;
       sourceMetadata?: never;
-      logicalViewDefinition: {
-        source_resource_id: string;
-        filter_condition?: unknown;
-      };
+      logicalViewDefinition: DerivedLogicalViewDefinition;
       schemaDefinition: (ResourceProperty & { original_name: string; type: string })[];
     })
   | (CreateResourceBase & {
       category: "logical_view";
-      logicalType: "query";
       schema?: never;
       sourceIdentifier?: never;
       sourceMetadata?: never;
-      logicalViewDefinition: SQLQueryViewDefinition;
       /** The ordered columns returned by preview, with any desired field metadata edits. */
-      schemaDefinition: SQLQueryViewProperty[];
-    });
+      schemaDefinition: LogicalViewOutputProperty[];
+    } & (
+        | { logicalType: "query"; logicalViewDefinition: SQLQueryViewDefinition }
+        | { logicalType: "composite"; logicalViewDefinition: CompositeLogicalViewDefinition }
+      ));
 
 export async function createResource(
   ctx: RequestContext,
@@ -581,8 +731,14 @@ export async function createResource(
   let logicalViewDefinition = req.logicalViewDefinition;
   let schemaDefinition = req.schemaDefinition;
   if (req.category === "logical_view") {
-    if (req.logicalType !== "derived" && req.logicalType !== "query") {
-      throw new InputError("logicalType must be derived or query for logical_view resources");
+    if (
+      req.logicalType !== "derived" &&
+      req.logicalType !== "query" &&
+      req.logicalType !== "composite"
+    ) {
+      throw new InputError(
+        "logicalType must be derived, query, or composite for logical_view resources",
+      );
     }
     if (
       req.schema !== undefined ||
@@ -593,9 +749,12 @@ export async function createResource(
         "schema, sourceIdentifier, and sourceMetadata are server-owned for logical_view resources",
       );
     }
-    if (req.logicalType === "query") {
-      logicalViewDefinition = parseSQLQueryViewDefinition(req.logicalViewDefinition);
-      schemaDefinition = parseSQLQueryViewSchema(req.schemaDefinition);
+    if (req.logicalType !== "derived") {
+      logicalViewDefinition =
+        req.logicalType === "composite"
+          ? parseCompositeViewDefinition(req.logicalViewDefinition)
+          : parseSQLQueryViewDefinition(req.logicalViewDefinition);
+      schemaDefinition = parsePreviewedViewSchema(req.schemaDefinition);
     } else {
       if (
         !req.logicalViewDefinition ||
@@ -663,7 +822,7 @@ export interface UpdateResourceOptions {
   name?: string;
   tags?: string[];
   description?: string;
-  /** SQL query view updates require the ordered columns returned by preview. */
+  /** Query and composite view updates require the ordered columns returned by preview. */
   schemaDefinition?: ResourcePropertyUpdate[];
   indexConfig?: ResourceIndexConfig;
   logicalViewDefinition?: unknown;
@@ -728,14 +887,19 @@ function resourceUpdateBody(
 ): Record<string, unknown> {
   let definition = patch.logicalViewDefinition ?? current.logical_view_definition;
   let schemaDefinition: ResourceProperty[] | undefined = patch.schemaDefinition;
-  const queryView = current.category === "logical_view" && current.logical_type === "query";
-  if (queryView) {
-    definition = parseSQLQueryViewDefinition(definition);
-    schemaDefinition = parseSQLQueryViewSchema(schemaDefinition);
+  const previewedView =
+    current.category === "logical_view" &&
+    (current.logical_type === "query" || current.logical_type === "composite");
+  if (previewedView) {
+    definition =
+      current.logical_type === "composite"
+        ? parseCompositeViewDefinition(definition)
+        : parseSQLQueryViewDefinition(definition);
+    schemaDefinition = parsePreviewedViewSchema(schemaDefinition);
   }
   if (
     schemaDefinition === undefined &&
-    (current.category === "dataset" || (current.category === "logical_view" && !queryView))
+    (current.category === "dataset" || (current.category === "logical_view" && !previewedView))
   ) {
     // These categories require a complete schema even for metadata-only PUTs.
     // Never invent flags when an older backend has not returned them.

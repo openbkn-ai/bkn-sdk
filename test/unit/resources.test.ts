@@ -21,7 +21,10 @@ import {
   upsertResourceDocument,
 } from "../../src/api/resources.js";
 import type {
+  CompositeLogicalViewDefinition,
+  CompositeViewResourceNode,
   CreateResourceRequest,
+  PreviewResourceRequest,
   ResourceIndexConfig,
   ResourceLocalStatus,
   ResourcePreview,
@@ -532,6 +535,369 @@ describe("Custom SQL logical views", () => {
       { id: string; name?: string }[] | undefined
     >();
   });
+});
+
+describe("composite logical views", () => {
+  const orders = {
+    id: "recent",
+    type: "resource",
+    resource_id: "orders",
+    columns: [{ source_field: "order_no", output_field: "order_id" }],
+    filter_condition: { field: "active", operation: "eq", value: true },
+  } satisfies CompositeViewResourceNode;
+  const join = {
+    id: "joined",
+    type: "left_join",
+    left: orders,
+    right: { id: "customer", type: "resource", resource_id: "customers", columns: [] },
+    on: [{ left_field: "customer_id", right_field: "customer_id" }],
+  } satisfies CompositeLogicalViewDefinition;
+  const union = {
+    id: "combined",
+    type: "union_all",
+    inputs: [
+      orders,
+      { ...orders, id: "archive", resource_id: "orders-archive" },
+      { ...orders, id: "future", resource_id: "orders-future" },
+    ],
+    filter_condition: { field: "order_id", operation: "gt", value: 0 },
+  } satisfies CompositeLogicalViewDefinition;
+  const schema = [{ name: "order_id", type: "integer", filterable: false }];
+  const draft = {
+    catalog_id: "c-1",
+    category: "logical_view",
+    logical_type: "composite",
+    logical_view_definition: join,
+  } satisfies PreviewResourceRequest;
+
+  it.each([join, union])("round-trips a $type draft from preview to create", async (definition) => {
+    const previewBody = { ...draft, logical_view_definition: definition };
+    const previewFetch = mockFetch({ schema_definition: schema, entries: [{ order_id: 7 }] });
+    const sdk = resources(ctx);
+    const preview = await sdk.preview({ ...previewBody, schema_definition: null });
+    const [url, init] = firstCall(previewFetch);
+    expect(new URL(url).pathname).toBe("/api/vega-backend/v1/resources/preview");
+    expect(JSON.parse(init.body as string)).toEqual(previewBody);
+    expect(preview.entries).toEqual([{ order_id: 7 }]);
+
+    const createFetch = mockFetch({ id: "view" });
+    await expect(
+      sdk.create({
+        name: "Orders view",
+        catalogId: "c-1",
+        category: "logical_view",
+        logicalType: "composite",
+        logicalViewDefinition: definition,
+        schemaDefinition: preview.schema_definition.map((field) => ({
+          ...field,
+          display_name: "Order ID",
+          original_name: "read-only",
+        })),
+      }),
+    ).resolves.toEqual({ id: "view" });
+    expect(JSON.parse(firstCall(createFetch)[1].body as string)).toEqual({
+      ...previewBody,
+      name: "Orders view",
+      schema_definition: [{ ...schema[0], display_name: "Order ID" }],
+    });
+  });
+
+  it("keeps the saved composite definition and version for field metadata edits", async () => {
+    const sources = [{ id: "orders", name: "Orders" }, { id: "customers" }];
+    const current = resourceFixture({
+      ...draft,
+      source_resources: sources,
+      schema_definition: schema,
+      update_time: 1720000000123,
+    });
+    const fetchMock = mockFetch({ entries: [current] });
+    const sdk = resources(ctx);
+    const { entries } = await sdk.get("r-1");
+    expect(entries[0]).toMatchObject({
+      logical_view_definition: join,
+      source_resources: sources,
+    });
+
+    await expect(sdk.update("r-1", { description: "Edited" })).rejects.toThrow(/schemaDefinition/);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    await sdk.update("r-1", { description: "Edited", schemaDefinition: schema });
+    const put = (vi.mocked(fetchMock).mock.calls as unknown as CallArgs[])[3];
+    if (!put) throw new Error("composite view PUT was not sent");
+    const [url, init] = put;
+    expect(new URL(url).pathname).toBe("/api/vega-backend/v1/resources/r-1");
+    expect(init.method).toBe("PUT");
+    const body = JSON.parse(init.body as string);
+    expect(body).toMatchObject({
+      ...draft,
+      enabled: true,
+      description: "Edited",
+      expected_update_time: current.update_time,
+      schema_definition: schema,
+    });
+    expect(body).not.toHaveProperty("source_resources");
+  });
+
+  it.each([
+    { ...join, left: union },
+    { ...join, on: [] },
+    { ...union, inputs: [orders] },
+  ])("rejects an invalid composite definition before sending", async (definition) => {
+    const fetchMock = mockFetch();
+    await expect(
+      resources(ctx).preview({
+        ...draft,
+        logical_view_definition: definition as CompositeLogicalViewDefinition,
+      }),
+    ).rejects.toThrow(/composite view definition/);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
+
+describe("derived logical view preview", () => {
+  const draft = {
+    catalog_id: "c-1",
+    category: "logical_view",
+    logical_type: "derived",
+    logical_view_definition: {
+      source_resource_id: "orders",
+      filter_condition: { field: "state", operation: "eq", value: "active" },
+    },
+    schema_definition: [
+      { name: "order_id", display_name: "Order ID", original_name: "ID", type: "integer" },
+      {
+        name: "total",
+        display_name: "Total",
+        original_name: "AMOUNT",
+        type: "decimal",
+        original_type: "decimal(20,4)",
+        filterable: false,
+      },
+    ],
+  } satisfies PreviewResourceRequest;
+
+  it.each([
+    { id: undefined, entries: [{ order_id: 7, total: 12.5 }] },
+    { id: "view-1", entries: [] },
+  ])(
+    "sends the current mappings and returns schema with rows $entries",
+    async ({ id, entries }) => {
+      const preview = {
+        schema_definition: [
+          { ...draft.schema_definition[0], filterable: true },
+          draft.schema_definition[1],
+        ],
+        entries,
+      };
+      const fetchMock = mockFetch(preview);
+      const request = id ? { ...draft, id } : draft;
+      await expect(resources(ctx).preview(request)).resolves.toEqual(preview);
+
+      const [url, init] = firstCall(fetchMock);
+      expect(new URL(url).pathname).toBe("/api/vega-backend/v1/resources/preview");
+      expect(init.method).toBe("POST");
+      expect(JSON.parse(init.body as string)).toEqual(request);
+    },
+  );
+
+  it("preserves source schema numbers when saving the default preview response", async () => {
+    const schema = {
+      name: "total",
+      display_name: "Total",
+      original_name: "AMOUNT",
+      type: "float",
+      filterable: false,
+    };
+    const preview = JSON.stringify({
+      schema_definition: [{ ...schema, attributes: { scaling_factor: "exact-scaling-factor" } }],
+      entries: [{ total: 12.5 }],
+    }).replace('"exact-scaling-factor"', "100.0");
+    const fetchMock = vi.fn(async (url: string | URL, _init: RequestInit) =>
+      new URL(url).pathname.endsWith("/preview")
+        ? new Response(preview, { status: 200 })
+        : Response.json({ id: "new-view" }, { status: 201 }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    const sdk = resources(ctx);
+    const result = await sdk.preview({ ...draft, schema_definition: [schema] });
+    expect(result.entries[0]?.total).toBe(12.5);
+    expectTypeOf<
+      (typeof result.schema_definition)[number]["original_name"]
+    >().toEqualTypeOf<string>();
+    await sdk.create({
+      catalogId: draft.catalog_id,
+      name: "Totals",
+      category: draft.category,
+      logicalType: draft.logical_type,
+      logicalViewDefinition: draft.logical_view_definition,
+      schemaDefinition: result.schema_definition,
+    });
+    expect(fetchMock.mock.calls[1]?.[1].body).toContain('"scaling_factor":100.0');
+  });
+
+  it("preserves derived schema numbers when previewing edits from a precise detail read", async () => {
+    const schema = {
+      name: "total",
+      original_name: "AMOUNT",
+      type: "float",
+      display_name: "Total",
+      filterable: false,
+    };
+    const schema_definition = [
+      { ...schema, attributes: { scaling_factor: "exact-scaling-factor" } },
+    ];
+    const detail = JSON.stringify({
+      entries: [
+        resourceFixture({ id: "view", ...draft, schema_definition }),
+        resourceFixture({ id: "table", schema_definition }),
+      ],
+    }).replaceAll('"exact-scaling-factor"', "100.0");
+    const fetchMock = vi.fn(async (_url: string | URL, init: RequestInit) =>
+      init.method === "GET"
+        ? new Response(detail, { status: 200 })
+        : Response.json({ schema_definition: [schema], entries: [] }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    const sdk = resources(ctx);
+    const {
+      entries: [view, table],
+    } = await sdk.get(["view", "table"], { preciseNumbers: true });
+    const attributes = view?.schema_definition?.[0]?.attributes;
+    expect(table?.schema_definition?.[0]?.attributes?.scaling_factor).toBeInstanceOf(Decimal);
+    await sdk.preview({
+      ...draft,
+      id: view?.id,
+      schema_definition: [{ ...schema, attributes }],
+    });
+    expect(fetchMock.mock.calls[1]?.[1].body).toContain('"scaling_factor":100.0');
+  });
+
+  it("rejects a derived preview response without source field bindings", async () => {
+    mockFetch({
+      schema_definition: [
+        { name: "total", type: "float", display_name: "Total", filterable: false },
+      ],
+      entries: [],
+    });
+    await expect(resources(ctx).preview(draft)).rejects.toMatchObject({
+      issues: [expect.objectContaining({ path: ["schema_definition", 0, "original_name"] })],
+    });
+  });
+
+  it.each([
+    [{ ...draft, logical_view_definition: { source_resource_id: " " } }, /source_resource_id/],
+    [{ ...draft, schema_definition: undefined }, /schema_definition/],
+    [{ ...draft, schema_definition: [] }, /schema_definition/],
+    [
+      { ...draft, schema_definition: [{ ...draft.schema_definition[0], display_name: " " }] },
+      /schema_definition/,
+    ],
+  ] as const)("rejects an invalid derived draft before sending", async (invalidDraft, error) => {
+    const fetchMock = mockFetch();
+    await expect(resources(ctx).preview(invalidDraft as PreviewResourceRequest)).rejects.toThrow(
+      error,
+    );
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
+
+describe("editing logical view definitions", () => {
+  const schema = [
+    {
+      name: "total",
+      original_name: "amount",
+      type: "decimal",
+      display_name: "Total",
+      filterable: true,
+    },
+  ];
+  const filter = { field: "amount", operation: "gt", value: "exact-threshold" };
+  const drafts = [
+    {
+      catalog_id: "c-1",
+      category: "logical_view",
+      logical_type: "derived",
+      logical_view_definition: { source_resource_id: "orders", filter_condition: filter },
+      schema_definition: schema,
+    },
+    {
+      catalog_id: "c-1",
+      category: "logical_view",
+      logical_type: "composite",
+      logical_view_definition: {
+        id: "combined",
+        type: "union_all",
+        inputs: ["orders", "archive"].map((id) => ({
+          id,
+          type: "resource",
+          resource_id: id,
+          columns: [{ source_field: "amount", output_field: "total" }],
+        })),
+        filter_condition: { ...filter, field: "total" },
+      },
+    },
+  ] satisfies PreviewResourceRequest[];
+
+  it.each(drafts)(
+    "reads $logical_type details with native fractional numbers by default",
+    async (draft) => {
+      const threshold = 1.25;
+      mockFetch({
+        entries: [
+          resourceFixture({
+            ...draft,
+            logical_view_definition: {
+              ...draft.logical_view_definition,
+              filter_condition: {
+                ...draft.logical_view_definition.filter_condition,
+                value: threshold,
+              },
+            },
+            schema_definition: [{ ...schema[0], attributes: { threshold } }],
+          }),
+        ],
+      });
+      const sdk = resources(ctx);
+
+      for (const options of [undefined, { preciseNumbers: false }]) {
+        const view = firstResource(await sdk.get("r-1", options));
+        expect(view.logical_view_definition).toMatchObject({
+          filter_condition: { value: threshold },
+        });
+        expect(view.schema_definition?.[0]?.attributes?.threshold).toBe(threshold);
+      }
+    },
+  );
+
+  it.each(drafts)(
+    "preserves $logical_type fixed filter decimals from detail through save",
+    async (draft) => {
+      const threshold = "1.00000000000000001";
+      const detail = JSON.stringify({
+        entries: [resourceFixture({ ...draft, schema_definition: schema })],
+      }).replace('"exact-threshold"', threshold);
+      const fetchMock = vi.fn(async (_url: string | URL, init: RequestInit) => {
+        if (init.method === "GET") return new Response(detail, { status: 200 });
+        if (init.method === "PUT") return new Response(null, { status: 204 });
+        return Response.json({ schema_definition: schema, entries: [] });
+      });
+      vi.stubGlobal("fetch", fetchMock);
+      const sdk = resources(ctx);
+      const view = firstResource(await sdk.get("r-1", { preciseNumbers: true }));
+      const preview = await sdk.preview({
+        ...draft,
+        id: view.id,
+        logical_view_definition: view.logical_view_definition,
+      } as PreviewResourceRequest);
+      await sdk.update(view.id, {
+        description: "Edited",
+        logicalViewDefinition: view.logical_view_definition,
+        schemaDefinition: preview.schema_definition,
+      });
+
+      expect(fetchMock.mock.calls[1]?.[1].body).toContain(`"value":${threshold}`);
+      expect(fetchMock.mock.calls[3]?.[1].body).toContain(`"value":${threshold}`);
+    },
+  );
 });
 
 describe("listResources", () => {
