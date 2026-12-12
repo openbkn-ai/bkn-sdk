@@ -18,12 +18,15 @@ import {
   listResources,
   queryResource,
   updateResource,
+  updateResourceRaw,
   upsertResourceDocument,
 } from "../../src/api/resources.js";
 import type {
+  APIResourcePreview,
   CompositeLogicalViewDefinition,
   CompositeViewResourceNode,
   CreateResourceRequest,
+  PreviewAPIResourceRequest,
   PreviewResourceRequest,
   ResourceIndexConfig,
   ResourceLocalStatus,
@@ -36,7 +39,7 @@ import type {
 import { resources } from "../../src/resources/resources.js";
 import type { RequestContext } from "../../src/types.js";
 import { HttpError, InputError } from "../../src/utils/errors.js";
-import { Decimal } from "../../src/utils/json-bigint.js";
+import { Decimal, stringifyBigIntJSON } from "../../src/utils/json-bigint.js";
 import { verifiedContext } from "../setup/verified-context.js";
 
 const ctx = verifiedContext<RequestContext>({
@@ -95,6 +98,279 @@ function firstCall(fetchMock: typeof fetch): CallArgs {
 }
 
 afterEach(() => vi.unstubAllGlobals());
+
+describe("API resource draft preview", () => {
+  const draft = {
+    catalog_id: "catalog",
+    category: "api",
+    api_effect_type: "read",
+    api_definition: { request: { method: "GET", path: "/orders" } },
+    validation: { paging: { mode: "single", offset: 0, limit: 2 } },
+  } satisfies PreviewAPIResourceRequest;
+
+  it("sends the draft without either schema and preserves response contract numbers", async () => {
+    const preciseAmount = "1234567890.123456789012345678";
+    const response = `{
+      "api_preview":{"status_code":200,"content_type":"application/json","state":"ready"},
+      "api_definition":{"response":{"content_type":"application/json","statuses":{"200":{
+        "description":"Observed response","schema":{"type":"array","minimum":${preciseAmount}},"result_rows":""
+      }}}},
+      "schema_definition":[{"name":"amount","original_name":"amount","type":"float","filterable":false}],
+      "entries":[{"amount":${preciseAmount},"id":9007199254740993}]
+    }`;
+    const fetchMock = vi.fn(async () => new Response(response));
+    vi.stubGlobal("fetch", fetchMock);
+    const client = resources(ctx);
+
+    const preview = await client.preview(draft);
+    expectTypeOf(preview).toEqualTypeOf<APIResourcePreview>();
+    const [url, init] = firstCall(fetchMock);
+    expect(new URL(url).pathname).toBe("/api/vega-backend/v1/resources/preview");
+    expect(init.method).toBe("POST");
+    expect(JSON.parse(init.body as string)).toEqual(draft);
+    expect(preview.api_preview.state).toBe("ready");
+    expect(preview.schema_definition[0]).toMatchObject({
+      original_name: "amount",
+      filterable: false,
+    });
+    const candidate = preview.api_definition?.response.statuses["200"];
+    expect(candidate?.result_rows).toBe("");
+    expect((candidate?.schema as { minimum: unknown }).minimum).toEqual(new Decimal(preciseAmount));
+    expect(typeof preview.entries[0]?.amount).toBe("number");
+    expect(preview.entries[0]?.id).toBe(9007199254740993n);
+    expect((await client.preview(draft, { preciseNumbers: true })).entries[0]?.amount).toEqual(
+      new Decimal(preciseAmount),
+    );
+  });
+
+  it.each([{}, { api_definition: null }])(
+    "reuses a saved definition with %j",
+    async (definition) => {
+      const edit = {
+        id: "orders",
+        catalog_id: draft.catalog_id,
+        category: "api",
+        api_effect_type: "read",
+        ...definition,
+      } satisfies PreviewAPIResourceRequest;
+      const empty = {
+        schema_definition: [],
+        entries: [],
+        api_preview: { status_code: 204, content_type: "", state: "provide_schema" },
+      };
+      const fetchMock = mockFetch(empty);
+
+      await expect(resources(ctx).preview(edit)).resolves.toEqual(empty);
+      expect(JSON.parse(firstCall(fetchMock)[1].body as string)).toEqual(edit);
+    },
+  );
+
+  it("passes explicit null validation through as a draft without sample inputs", async () => {
+    const withoutSample = { ...draft, validation: null } satisfies PreviewAPIResourceRequest;
+    const empty = {
+      schema_definition: [],
+      entries: [],
+      api_preview: { status_code: 204, content_type: "", state: "provide_schema" },
+    };
+    const fetchMock = mockFetch(empty);
+
+    await expect(resources(ctx).preview(withoutSample)).resolves.toEqual(empty);
+    expect(JSON.parse(firstCall(fetchMock)[1].body as string)).toEqual(withoutSample);
+  });
+
+  it("returns alternative paths and forwards the selected root path unchanged", async () => {
+    const ambiguous = {
+      schema_definition: [],
+      entries: [],
+      api_definition: {
+        response: {
+          content_type: "application/json",
+          statuses: {
+            200: { description: "Observed response", schema: { type: "object" } },
+          },
+        },
+      },
+      api_preview: {
+        status_code: 200,
+        content_type: "application/json",
+        state: "choose_result_rows",
+        result_rows_candidates: ["", "$.items", "$.orders"],
+      },
+    };
+    const fetchMock = mockFetch(ambiguous);
+    const client = resources(ctx);
+    await expect(client.preview(draft)).resolves.toEqual(ambiguous);
+
+    const selected = {
+      ...draft,
+      api_definition: {
+        ...draft.api_definition,
+        response: { content_type: "application/json", statuses: { 200: { result_rows: "" } } },
+      },
+    } satisfies PreviewAPIResourceRequest;
+    await client.preview(selected);
+    expect(JSON.parse(vi.mocked(fetchMock).mock.calls[1]?.[1]?.body as string)).toEqual(selected);
+  });
+
+  it("rejects writes, new drafts without an operation, and cursor paging before sending", async () => {
+    const fetchMock = mockFetch();
+    const client = resources(ctx);
+    // @ts-expect-error runtime callers must also request a read-only preview
+    await expect(client.preview({ ...draft, api_effect_type: "write" })).rejects.toThrow(/read/);
+    // @ts-expect-error a new draft needs its request definition
+    await expect(client.preview({ ...draft, api_definition: undefined })).rejects.toThrow(
+      /request/,
+    );
+    // @ts-expect-error only an edit can reuse a saved definition
+    await expect(client.preview({ ...draft, api_definition: null })).rejects.toThrow(/request/);
+    // @ts-expect-error replacement definitions need their own request even on edit
+    await expect(client.preview({ ...draft, id: "orders", api_definition: {} })).rejects.toThrow(
+      /request/,
+    );
+    await expect(
+      client.preview({ ...draft, api_definition: { request: { method: "GET", path: "" } } }),
+    ).rejects.toThrow(/request/);
+    await expect(
+      client.preview({ ...draft, validation: { paging: { mode: "single", cursor: "x" } } }),
+    ).rejects.toThrow(/single-page/);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
+
+describe("API resource save validation timeout", () => {
+  const apiDefinition = {
+    request: { method: "GET", path: "/orders" },
+    response: {
+      content_type: "application/json" as const,
+      statuses: { "200": { description: "OK", schema: true, result_rows: "" } },
+    },
+    success_rule: { http_status: [200] },
+  };
+  const schema = [
+    {
+      name: "id",
+      original_name: "ID",
+      type: "integer",
+      filterable: true,
+      attributes: { maximum: 9007199254740993n, minimum: 0 },
+    },
+  ];
+  const body = {
+    category: "api",
+    catalog_id: "c-1",
+    name: "orders",
+    api_effect_type: "read",
+  };
+  const current = resourceFixture({ ...body, schema_definition: schema });
+
+  function mockSave(delay: number) {
+    const fetchMock = vi.fn((_url: string, init: RequestInit) => {
+      if (init.method === "GET") {
+        return Promise.resolve(new Response(stringifyBigIntJSON({ entries: [current] })));
+      }
+      return delayedResponse(
+        init.signal,
+        delay,
+        init.method === "POST" ? Response.json({ id: "r-1" }) : new Response(null, { status: 204 }),
+      );
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    return fetchMock;
+  }
+
+  it.each([
+    [
+      "typed create",
+      () =>
+        createResource(ctx, {
+          catalogId: "c-1",
+          name: "orders",
+          category: "api",
+          apiEffectType: "read",
+          apiDefinition,
+          schemaDefinition: schema,
+        }),
+    ],
+    [
+      "raw create",
+      () =>
+        createResourceRaw(ctx, {
+          ...body,
+          api_definition: apiDefinition,
+          schema_definition: schema,
+        }),
+    ],
+    ["typed definition replacement", () => updateResource(ctx, "r-1", { apiDefinition })],
+    [
+      "typed mapping update",
+      () =>
+        updateResource(ctx, "r-1", {
+          schemaDefinition: [
+            { ...schema[0]!, attributes: { maximum: 9007199254740992n, minimum: 0 } },
+          ],
+        }),
+    ],
+    [
+      "raw definition replacement",
+      () => updateResourceRaw(ctx, "r-1", { ...body, api_definition: apiDefinition }),
+    ],
+    [
+      "raw mapping update",
+      () => updateResourceRaw(ctx, "r-1", { ...body, schema_definition: schema }),
+    ],
+  ] as const)("lets a slow %s complete within the preview budget", async (_name, submit) => {
+    vi.useFakeTimers();
+    try {
+      const fetchMock = mockSave(149_000);
+      const result = submit().catch((error: unknown) => error);
+      await vi.advanceTimersByTimeAsync(149_000);
+      expect(await result).not.toBeInstanceOf(Error);
+      expect(
+        fetchMock.mock.calls.filter(([, init]) => init.method === "POST" || init.method === "PUT"),
+      ).toHaveLength(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it.each([
+    ["typed resource metadata", () => updateResource(ctx, "r-1", { description: "edited" })],
+    [
+      "typed field metadata",
+      () =>
+        updateResource(ctx, "r-1", {
+          schemaDefinition: [
+            {
+              ...schema[0]!,
+              display_name: "Order ID",
+              description: "Edited label",
+              attributes: { minimum: 0, maximum: 9007199254740993n },
+            },
+          ],
+        }),
+    ],
+    [
+      "raw resource metadata",
+      () =>
+        updateResourceRaw(ctx, "r-1", {
+          ...body,
+          description: "edited",
+          api_definition: null,
+          schema_definition: null,
+        }),
+    ],
+  ] as const)("uses the default deadline for %s", async (_name, submit) => {
+    vi.useFakeTimers();
+    try {
+      mockSave(31_200);
+      const result = submit().catch((error: unknown) => error);
+      await vi.advanceTimersByTimeAsync(31_200);
+      expect(await result).toMatchObject({ name: "AbortError" });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
 
 describe("ResourceLocalStatus", () => {
   it("is exported from the SDK entry point", () => {

@@ -305,6 +305,8 @@ export type {
 } from "./api/vega-semantic.js";
 
 export type {
+  APIPreviewDefinition,
+  APIResourcePreview,
   BatchResourcesResponse,
   CompositeLogicalViewDefinition,
   CompositeViewResourceNode,
@@ -315,6 +317,7 @@ export type {
   SQLQueryViewDefinition,
   SQLQueryViewProperty,
   ResourcePreview,
+  PreviewAPIResourceRequest,
   PreviewResourceOptions,
   PreviewResourceRequest,
   DeleteResourceOptions,

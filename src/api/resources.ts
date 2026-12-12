@@ -8,12 +8,13 @@ import { z } from "zod";
  */
 import { DEFAULT_LIST_LIMIT, type RequestContext } from "../types.js";
 import { InputError } from "../utils/errors.js";
-import { parseBigIntJSON, parsePreciseJSON } from "../utils/json-bigint.js";
+import { parseBigIntJSON, parsePreciseJSON, stringifyBigIntJSON } from "../utils/json-bigint.js";
 import {
   type APIDefinition,
   APIInvocationPaging,
   APIValidation,
   type APIValidationInput,
+  type HTTPResponseDefinition,
 } from "./api-definition.js";
 import { request } from "./http.js";
 
@@ -377,9 +378,52 @@ export async function getResource(
   return BatchResourcesResponse.parse(result);
 }
 
-function resourceWriteTimeout(body: unknown): number | undefined {
+function sortAPIAttributeKeys(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(sortAPIAttributeKeys);
+  if (value === null || typeof value !== "object") return value;
+  const prototype = Object.getPrototypeOf(value);
+  // Preserve exact numbers and other values with a custom JSON representation.
+  if (prototype !== null && prototype !== Object.prototype) return value;
+  const record = value as Record<string, unknown>;
+  return Object.fromEntries(
+    Object.keys(record)
+      .sort()
+      .map((key) => [key, sortAPIAttributeKeys(record[key])]),
+  );
+}
+
+function apiResourceMapping(schema: ResourceProperty[] | undefined): string | undefined {
+  // Detail reads include effective filterability. Display names and descriptions do not affect validation.
+  return stringifyBigIntJSON(
+    schema?.map(({ name, original_name, type, filterable, attributes }) => ({
+      name,
+      original_name,
+      type,
+      filterable,
+      attributes: sortAPIAttributeKeys(attributes ?? null),
+    })),
+  );
+}
+
+function resourceWriteTimeout(
+  method: "POST" | "PUT",
+  body: unknown,
+  current?: ResourceLike,
+): number | undefined {
   if (!body || typeof body !== "object") return undefined;
-  const { category, logical_type } = body as ResourceLike;
+  const { category, logical_type, api_definition, schema_definition } = body as ResourceLike;
+  if (category === "api") {
+    // A replacement can trigger validation even when the saved response redacts its credentials.
+    if (method === "POST" || api_definition != null) return RESOURCE_PREVIEW_TIMEOUT_MS;
+    if (
+      schema_definition != null &&
+      (!current ||
+        apiResourceMapping(current.schema_definition) !== apiResourceMapping(schema_definition))
+    ) {
+      return RESOURCE_PREVIEW_TIMEOUT_MS;
+    }
+    return undefined;
+  }
   return category === "logical_view" && (logical_type === "query" || logical_type === "composite")
     ? PREVIEWED_VIEW_SAVE_TIMEOUT_MS
     : undefined;
@@ -387,7 +431,11 @@ function resourceWriteTimeout(body: unknown): number | undefined {
 
 /** Create a vega-backend resource from a fully-formed body (e.g. a rendered template). */
 export function createResourceRaw(ctx: RequestContext, body: unknown): Promise<unknown> {
-  return request(ctx, BASE, { method: "POST", body, timeoutMs: resourceWriteTimeout(body) });
+  return request(ctx, BASE, {
+    method: "POST",
+    body,
+    timeoutMs: resourceWriteTimeout("POST", body),
+  });
 }
 
 interface CreateResourceBase {
@@ -485,10 +533,8 @@ function parseCompositeViewDefinition(definition: unknown): CompositeLogicalView
   return parsed.data;
 }
 
-/** The resource draft in its wire format. */
-export type PreviewResourceRequest = {
+type ResourcePreviewDraft = {
   catalog_id: string;
-  category: "logical_view";
   /** Supply the existing resource ID when previewing edits. */
   id?: string;
   name?: string;
@@ -499,24 +545,57 @@ export type PreviewResourceRequest = {
   index_config?: ResourceIndexConfig;
   /** Accepted for reuse of an edit draft; only writes enforce this version. */
   expected_update_time?: number;
+};
+
+type PreviewLogicalViewRequest = ResourcePreviewDraft & { category: "logical_view" } & (
+    | {
+        logical_type: "derived";
+        logical_view_definition: DerivedLogicalViewDefinition;
+        /** The current ordered field mappings and their metadata. */
+        schema_definition: z.infer<typeof DerivedViewPreviewFields>;
+      }
+    | {
+        logical_type: "query";
+        logical_view_definition: SQLQueryViewDefinition;
+        schema_definition?: null;
+      }
+    | {
+        logical_type: "composite";
+        logical_view_definition: CompositeLogicalViewDefinition;
+        schema_definition?: null;
+      }
+  );
+
+/** An API operation whose response contract can still be inferred from a sample. */
+export type APIPreviewDefinition = Omit<APIDefinition, "response" | "success_rule"> & {
+  success_rule?: APIDefinition["success_rule"];
+  response?: {
+    content_type: APIDefinition["response"]["content_type"];
+    statuses: Record<
+      string,
+      Omit<HTTPResponseDefinition, "description" | "schema"> & {
+        description?: string;
+        schema?: HTTPResponseDefinition["schema"] | null;
+      }
+    >;
+  };
+};
+
+const APIPreviewRequestFields = z.object({ method: nonBlankIdentifier, path: nonBlankIdentifier });
+
+export type PreviewAPIResourceRequest = ResourcePreviewDraft & {
+  category: "api";
+  api_effect_type: "read";
+  schema_definition?: ResourceProperty[] | null;
+  validation?: APIValidationInput | null;
 } & (
-  | {
-      logical_type: "derived";
-      logical_view_definition: DerivedLogicalViewDefinition;
-      /** The current ordered field mappings and their metadata. */
-      schema_definition: z.infer<typeof DerivedViewPreviewFields>;
-    }
-  | {
-      logical_type: "query";
-      logical_view_definition: SQLQueryViewDefinition;
-      schema_definition?: null;
-    }
-  | {
-      logical_type: "composite";
-      logical_view_definition: CompositeLogicalViewDefinition;
-      schema_definition?: null;
-    }
-);
+    | { api_definition: APIPreviewDefinition }
+    /** Omit the definition or pass null on edit to use the saved operation. */
+    | { id: string; api_definition?: null }
+  );
+
+/** The resource draft in its wire format. */
+export type PreviewResourceRequest = PreviewLogicalViewRequest | PreviewAPIResourceRequest;
 
 export interface PreviewResourceOptions {
   /** Decode fractional and exponent-form numbers in sample rows as Decimal values. */
@@ -563,17 +642,56 @@ const DerivedResourcePreview = ResourcePreview.extend({
 });
 export type DerivedResourcePreview = z.infer<typeof DerivedResourcePreview>;
 
-type PreviewResult<Draft extends PreviewResourceRequest> = Draft extends { logical_type: "derived" }
-  ? DerivedResourcePreview
-  : ResourcePreview;
+const APIResourcePreview = ResourcePreview.extend({
+  schema_definition: z.array(
+    ResourcePropertySchema.and(
+      z.object({
+        name: nonBlankIdentifier,
+        type: nonBlankIdentifier,
+        filterable: z.boolean(),
+        original_name: nonBlankIdentifier,
+      }),
+    ),
+  ),
+  api_definition: z
+    .object({
+      response: z.object({
+        content_type: z.literal("application/json"),
+        statuses: z.record(
+          z.object({
+            description: z.string(),
+            schema: z.union([z.boolean(), z.record(z.unknown())]).nullish(),
+            result_rows: z.string().optional(),
+            result_total: z.string().optional(),
+          }),
+        ),
+      }),
+    })
+    .optional(),
+  api_preview: z.object({
+    status_code: z.number().int().min(100).max(599),
+    content_type: z.string(),
+    state: z.enum(["ready", "choose_result_rows", "provide_schema"]),
+    result_rows_candidates: z.array(z.string()).optional(),
+  }),
+});
+export type APIResourcePreview = z.infer<typeof APIResourcePreview>;
 
-function parseResourcePreviewWithPreciseSchema(text: string): unknown {
-  const preview = parseBigIntJSON(text) as { schema_definition?: unknown } | null;
+type PreviewResult<Draft extends PreviewResourceRequest> = Draft extends { category: "api" }
+  ? APIResourcePreview
+  : Draft extends { logical_type: "derived" }
+    ? DerivedResourcePreview
+    : ResourcePreview;
+
+function parseResourcePreviewWithPreciseDefinitions(text: string): unknown {
+  type PreviewDefinitions = { schema_definition?: unknown; api_definition?: unknown };
+  const preview = parseBigIntJSON(text) as PreviewDefinitions | null;
   if (!Array.isArray(preview?.schema_definition)) return preview;
 
-  // The schema can be submitted on save and must preserve source metadata numbers.
-  const precise = parsePreciseJSON(text) as { schema_definition: unknown };
+  // Output schemas and API response candidates can be reused on save.
+  const precise = parsePreciseJSON(text) as PreviewDefinitions;
   preview.schema_definition = precise.schema_definition;
+  if (Object.hasOwn(precise, "api_definition")) preview.api_definition = precise.api_definition;
   return preview;
 }
 
@@ -597,23 +715,41 @@ export async function previewResource(
   ctx: RequestContext,
   draft: PreviewResourceRequest,
   opts: PreviewResourceOptions = {},
-): Promise<ResourcePreview> {
+): Promise<APIResourcePreview | DerivedResourcePreview | ResourcePreview> {
   if (!draft || typeof draft.catalog_id !== "string" || !draft.catalog_id.trim()) {
     throw new InputError("catalog_id is required for a resource preview");
   }
-  if (
+  let body = draft;
+  if (draft.category === "api") {
+    if (draft.api_effect_type !== "read") {
+      throw new InputError("API resource preview requires api_effect_type read");
+    }
+    if (draft.id !== undefined && (typeof draft.id !== "string" || !draft.id.trim())) {
+      throw new InputError("API resource preview id must be a non-empty string");
+    }
+    const definition = draft.api_definition;
+    if (
+      definition == null
+        ? !draft.id
+        : !APIPreviewRequestFields.safeParse(definition.request).success
+    ) {
+      throw new InputError(
+        "A new or replacement API operation requires api_definition.request with method and path",
+      );
+    }
+    if (draft.validation != null && !APIValidation.safeParse(draft.validation).success) {
+      throw new InputError("validation accepts only filter_condition and single-page paging");
+    }
+  } else if (
     draft.category !== "logical_view" ||
     (draft.logical_type !== "query" &&
       draft.logical_type !== "composite" &&
       draft.logical_type !== "derived")
   ) {
     throw new InputError(
-      "resource preview supports derived, composite, and SQL query logical views",
+      "resource preview supports read-only API resources and derived, composite, and SQL query logical views",
     );
-  }
-
-  let body = draft;
-  if (draft.logical_type === "derived") {
+  } else if (draft.logical_type === "derived") {
     if (!DerivedLogicalViewDefinition.safeParse(draft.logical_view_definition).success) {
       throw new InputError(
         "logical_view_definition.source_resource_id is required for derived views",
@@ -647,9 +783,12 @@ export async function previewResource(
   const result = await request(ctx, `${BASE}/preview`, {
     method: "POST",
     body,
-    responseParser: opts.preciseNumbers ? parsePreciseJSON : parseResourcePreviewWithPreciseSchema,
+    responseParser: opts.preciseNumbers
+      ? parsePreciseJSON
+      : parseResourcePreviewWithPreciseDefinitions,
     timeoutMs: RESOURCE_PREVIEW_TIMEOUT_MS,
   });
+  if (draft.category === "api") return APIResourcePreview.parse(result);
   return draft.logical_type === "derived"
     ? DerivedResourcePreview.parse(result)
     : ResourcePreview.parse(result);
@@ -838,10 +977,19 @@ export function updateResourceRaw(
   id: string,
   body: unknown,
 ): Promise<unknown> {
+  return putResource(ctx, id, body);
+}
+
+function putResource(
+  ctx: RequestContext,
+  id: string,
+  body: unknown,
+  current?: ResourceLike,
+): Promise<unknown> {
   return request(ctx, `${BASE}/${encodeURIComponent(id)}`, {
     method: "PUT",
     body,
-    timeoutMs: resourceWriteTimeout(body),
+    timeoutMs: resourceWriteTimeout("PUT", body, current),
   });
 }
 
@@ -877,7 +1025,7 @@ export async function updateResource(
   ) {
     throw new InputError("apiDefinition and validation are only valid for API resources");
   }
-  return updateResourceRaw(ctx, id, resourceUpdateBody(id, current, patch));
+  return putResource(ctx, id, resourceUpdateBody(id, current, patch), current);
 }
 
 function resourceUpdateBody(
