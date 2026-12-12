@@ -7,6 +7,7 @@
   |
   +--> bin: `openbkn`  (CLI entry, src/cli.ts)
   +--> lib: import { ... } from "@openbkn/bkn-sdk"  (src/index.ts → resources/)
+  +--> lib: import { ... } from "@openbkn/bkn-sdk/browser"  (src/browser.ts; Node built-ins stubbed at build)
   |
   +--> ~/.bkn/         (token + config store)
   +--> env: BKN_BASE_URL, BKN_TOKEN

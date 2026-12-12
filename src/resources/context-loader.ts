@@ -49,7 +49,7 @@ export function context(ctx: RequestContext) {
           method: "POST",
           url: new URL("/api/agent-retrieval/v1/mcp", ctx.baseUrl),
           headers: {
-            authorization: `Bearer ${ctx.token}`,
+            ...(ctx.token ? { authorization: `Bearer ${ctx.token}` } : {}),
             "content-type": "application/json",
             "x-kn-id": knId,
           },

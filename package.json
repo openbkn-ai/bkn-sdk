@@ -16,6 +16,10 @@
     ".": {
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
+    },
+    "./browser": {
+      "types": "./dist/browser.d.ts",
+      "import": "./dist/browser.js"
     }
   },
   "files": ["dist", "!dist/**/*.map", "README.md", "README.zh.md", "LICENSE", "NOTICE"],
@@ -28,7 +32,7 @@
   },
   "keywords": ["bkn", "openbkn", "knowledge-network", "cli", "sdk", "typescript"],
   "scripts": {
-    "build": "tsup",
+    "build": "tsup && tsup --config tsup.browser.config.ts && node scripts/check-browser-bundle.mjs",
     "dev": "tsup --watch",
     "typecheck": "tsc --noEmit",
     "check:version": "node scripts/check-version.mjs",

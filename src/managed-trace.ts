@@ -14,6 +14,7 @@ import type {
 } from "./api/trace-lifecycle.js";
 import { InputError } from "./utils/errors.js";
 import { parseBigIntJSON, stringifyBigIntJSON } from "./utils/json-bigint.js";
+import { utf8ByteLength } from "./utils/utf8.js";
 
 const FORBIDDEN_INPUT_FIELDS = ["generation", "on_behalf_of", "onBehalfOf"] as const;
 
@@ -539,7 +540,7 @@ function payloadEnvelope(value: unknown): PayloadEnvelope {
         omitted_reason: "serialization_failed",
       };
     }
-    const byteLength = Buffer.byteLength(serialized);
+    const byteLength = utf8ByteLength(serialized);
     if (byteLength > MAX_INLINE_PAYLOAD_BYTES) {
       return {
         mode: "omitted",

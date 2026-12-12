@@ -15,7 +15,10 @@ export function buildHeaders(
   // the redirect target (the download routes follow redirects); bkn-safe
   // rejects a request that carries one anyway.
   return {
-    authorization: `Bearer ${ctx.token}`,
+    // No token means the caller's own `fetch` authenticates the request (the
+    // browser entry, behind a page that holds the session): an empty bearer
+    // would only be rejected.
+    ...(ctx.token ? { authorization: `Bearer ${ctx.token}` } : {}),
     ...(ctx.trace
       ? {
           "bkn-request-id": ctx.trace.requestId,

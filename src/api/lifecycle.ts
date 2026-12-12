@@ -32,6 +32,7 @@
 import { createHash } from "node:crypto";
 import type { RequestContext } from "../types.js";
 import { HttpError, InputError, ToolError } from "../utils/errors.js";
+import { callerOf } from "./caller.js";
 import { callToolRaw, mcpInfo } from "./context-loader.js";
 import { inheritVersionCheck } from "./version-check.js";
 
@@ -361,7 +362,7 @@ async function openSession(ctx: RequestContext, knId: string, question: string):
  * request joins.
  */
 function identityOf(ctx: RequestContext): string {
-  return createHash("sha256").update(ctx.token).digest("hex").slice(0, 16);
+  return createHash("sha256").update(callerOf(ctx)).digest("hex").slice(0, 16);
 }
 
 function sessionKey(ctx: RequestContext, knId: string): string {

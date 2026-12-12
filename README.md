@@ -146,6 +146,25 @@ property refs from the definition's `query_capabilities.analysis_dimensions`.
 
 Importing the package has no side effects; `createClient` resolves config explicitly.
 
+### In a browser
+
+`@openbkn/bkn-sdk/browser` is the same client for a web page: one self-contained ES module with no Node built-ins and no `undici`. A page has no stored login and no environment, so the caller supplies both ends:
+
+```ts
+import { createClient } from "@openbkn/bkn-sdk/browser";
+
+// baseUrl defaults to the page's origin; token may be a string or a function
+// that returns the current one (synchronously), read at every request.
+const bkn = createClient({ token: () => session.accessToken });
+const networks = await bkn.kn.list({ limit: 10 });
+
+// A page that must not see the token passes a fetch that forwards each request
+// to whoever holds the session, and no token at all.
+const framed = createClient({ baseUrl, fetch: forwardToHost });
+```
+
+The platform does not answer cross-origin requests, so the page must be served from the platform's own origin; a web app hosted elsewhere reaches the platform through its own backend. The version check applies as on Node. Methods that read or write local files (`kn.pull`, `skills.download`, …) throw here. There is no `insecure` option: certificate checks are the browser's.
+
 ### Platform version and edition
 
 `openbkn platform info` (and `bkn.platform.info()`) says which platform you are talking to: its version, whether that matches this SDK, its edition, licence state and capabilities. It is not blocked by the version check, so it also works against a mismatched platform, and a part it cannot read (a refused token, an old platform, health unreachable) comes back `undefined` with a `versionError` / `editionError` reason instead of throwing. The CLI command also runs signed out, reporting the edition as unknown; `createClient` still needs a token.
