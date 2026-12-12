@@ -126,8 +126,8 @@ import 本包无副作用；`createClient` 显式解析配置。
 ```ts
 import { createClient } from "@openbkn/bkn-sdk/browser";
 
-// baseUrl 默认取页面自己的源；token 可以是字符串，也可以是函数：
-// 每次请求前取一次，会话自行续期时不用额外处理。
+// baseUrl 默认取页面自己的源；token 可以是字符串，也可以是同步返回
+// 当前令牌的函数，每次请求时读取，会话续期或换用户时不用额外处理。
 const bkn = createClient({ token: () => session.accessToken });
 const networks = await bkn.kn.list({ limit: 10 });
 

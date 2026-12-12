@@ -85,10 +85,26 @@ export function createClient(opts: BrowserClientOptions = {}): BknClient {
     // Live, not copied: the headers and the session caches both read
     // `ctx.token`, and they must agree on who is calling right now. A copy
     // taken once would keep the first user's sessions for the next one.
-    Object.defineProperty(ctx, "token", { get: () => token() ?? "", enumerable: true });
+    Object.defineProperty(ctx, "token", { get: () => current(token), enumerable: true });
   }
   configureVersionCheck(ctx, "memory");
   return clientForContext(ctx);
+}
+
+/**
+ * The token a function returns now. Many auth libraries hand out tokens
+ * through a promise; taken as a string, one would go out as
+ * `Bearer [object Promise]` and every caller would share a session key.
+ */
+function current(token: () => string | undefined): string {
+  const value: unknown = token();
+  if (value === undefined || value === null) return "";
+  if (typeof value !== "string") {
+    throw new InputError(
+      "The `token` function must return the token itself, not a promise: keep the current token in a variable and return that.",
+    );
+  }
+  return value;
 }
 
 export type { BknClient } from "./client.js";

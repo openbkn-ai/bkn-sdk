@@ -154,7 +154,7 @@ Importing the package has no side effects; `createClient` resolves config explic
 import { createClient } from "@openbkn/bkn-sdk/browser";
 
 // baseUrl defaults to the page's origin; token may be a string or a function
-// asked before every request, so a session that renews itself just works.
+// that returns the current one (synchronously), read at every request.
 const bkn = createClient({ token: () => session.accessToken });
 const networks = await bkn.kn.list({ limit: 10 });
 

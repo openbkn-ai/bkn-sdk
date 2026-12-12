@@ -66,6 +66,15 @@ describe("browser createClient", () => {
     expect(sent.map((s) => s.authorization)).toEqual([null, "Bearer first", "Bearer second"]);
   });
 
+  it("refuses a token function that returns a promise instead of sending it", async () => {
+    const { fetch, sent } = platform();
+    const token = (async () => "t") as unknown as () => string;
+    const bkn = createClient({ baseUrl: "https://bkn.example", fetch, token });
+
+    await expect(bkn.kn.list()).rejects.toThrow(InputError);
+    expect(sent.some((s) => s.authorization?.includes("[object Promise]"))).toBe(false);
+  });
+
   it("sends no authorization at all when the caller's fetch authenticates", async () => {
     const { fetch, sent } = platform();
     const bkn = createClient({ baseUrl: "https://bkn.example", fetch });
