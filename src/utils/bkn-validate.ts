@@ -603,13 +603,18 @@ const RELATION_OPERATION_FIELDS = [
   "anchor_role",
   "other_object_condition",
 ] as const;
-// A recognition action (type event, Professional) records the events of an event class.
-const EVENT_OPERATION_FIELDS = ["event_class", "targets"] as const;
+// A recognition action (type event, Professional) records the events of an event class, and may
+// select its objects by targets. An object operation that modifies or deletes, or a tool operation
+// on an object type, may name the objects it applies to by targets too (BKN 2.1, Professional):
+// a Cypher query or a function, in place of its condition.
 const OPERATION_CONFIG_FIELDS = [
   "type",
   ...RELATION_OPERATION_FIELDS,
-  ...EVENT_OPERATION_FIELDS,
+  "event_class",
+  "targets",
 ] as const;
+const EVENT_TARGET_KINDS = ["cypher", "function", "metric"] as const;
+const APPLICABILITY_TARGET_KINDS = ["cypher", "function"] as const;
 const TARGET_PARAMETER_FIELDS = ["value_from", "value"];
 // The fields of each kind of targets, as the platform's parser knows them.
 const TARGET_FIELDS: Record<string, readonly string[]> = {
@@ -644,10 +649,11 @@ function conditionFieldError(value: unknown, path: string): string | undefined {
 }
 
 /**
- * The targets a recognition action selects its objects by, when not by its condition: exactly one
- * of cypher, function and metric. The platform checks their values; this checks their fields.
+ * The targets of an action, when not its condition: exactly one of the kinds the operation takes
+ * (a recognition action's cypher, function or metric; another action's cypher or function). The
+ * platform checks their values; this checks their fields.
  */
-function eventTargetsError(value: unknown): string | undefined {
+function targetsError(value: unknown, allowed: readonly string[]): string | undefined {
   if (value === undefined || value === null) return undefined;
   const path = "operation_config.targets";
   if (typeof value !== "object" || Array.isArray(value)) return `${path} must be an object`;
@@ -657,7 +663,11 @@ function eventTargetsError(value: unknown): string | undefined {
   const kinds = Object.keys(TARGET_FIELDS).filter(
     (kind) => targets[kind] !== undefined && targets[kind] !== null,
   );
-  if (kinds.length !== 1) return `${path} holds exactly one of cypher, function and metric`;
+  const refused = kinds.find((kind) => !allowed.includes(kind));
+  if (refused) return `${path}.${refused} is only valid for event operations`;
+  if (kinds.length !== 1) {
+    return `${path} holds exactly one of ${allowed.slice(0, -1).join(", ")} and ${allowed.at(-1)}`;
+  }
   const kind = kinds[0] as string;
   const target = targets[kind];
   if (typeof target !== "object" || Array.isArray(target))
@@ -741,19 +751,26 @@ function validateOperationConfig(
   if (type !== "relation" && relationField) {
     return fail(`operation_config.${relationField} is only valid for relation operations`);
   }
-  const eventField = EVENT_OPERATION_FIELDS.find(given);
-  if (type !== "event" && eventField) {
-    return fail(`operation_config.${eventField} is only valid for event operations`);
+  if (type !== "event" && given("event_class")) {
+    return fail("operation_config.event_class is only valid for event operations");
+  }
+  if (type === "relation" && given("targets")) {
+    return fail("operation_config.targets is only valid for event, object and tool operations");
   }
   if (type === "event") {
     // The platform checks the class, the bound object, the condition and the schedule.
     if (typeof fields.event_class !== "string" || fields.event_class.trim() === "") {
       return fail("an event operation requires operation_config.event_class");
     }
-    const targets = eventTargetsError(fields.targets);
+    const targets = targetsError(fields.targets, EVENT_TARGET_KINDS);
     return targets ? fail(targets) : { errors: [], warnings: [] };
   }
-  if (type !== "relation") return { errors: [], warnings: [] };
+  if (type !== "relation") {
+    // The platform checks that the operation modifies or deletes objects, or is a tool operation
+    // whose condition names only its object type, and the parameters' values.
+    const targets = targetsError(fields.targets, APPLICABILITY_TARGET_KINDS);
+    return targets ? fail(targets) : { errors: [], warnings: [] };
+  }
   if (typeof fields.relation_type_id !== "string" || fields.relation_type_id.trim() === "") {
     return fail("a relation operation requires operation_config.relation_type_id");
   }
