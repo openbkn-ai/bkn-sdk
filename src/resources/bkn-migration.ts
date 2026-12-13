@@ -32,7 +32,10 @@ const objectType = item.extend({
         .object({
           name: identifier,
           type: z.string().optional(),
-          mapped_field: z.object({ name: identifier, type: z.string().optional() }).nullish(),
+          mapped_field: z
+            .object({ name: identifier, type: z.string().optional() })
+            .passthrough()
+            .nullish(),
         })
         .passthrough(),
     )
@@ -183,17 +186,19 @@ function relationKeys(definition: Definition, objectId: string): string[] {
   });
   return definition.relation_types.flatMap((relation) => {
     const rules = relation.mapping_rules;
+    const indirect = relation.type === "indirect" ? record.safeParse(rules) : undefined;
+    if (indirect && !indirect.success) return [];
     const keys: string[] = [];
     if (relation.source_object_type_id === objectId) {
       const parsed = z
         .array(relationKey.pick({ source_property: true }))
-        .safeParse(relation.type === "indirect" ? record.parse(rules).source_mapping_rules : rules);
+        .safeParse(indirect ? indirect.data.source_mapping_rules : rules);
       if (parsed.success) keys.push(...parsed.data.map((rule) => rule.source_property.name));
     }
     if (relation.target_object_type_id === objectId) {
       const parsed = z
         .array(relationKey.pick({ target_property: true }))
-        .safeParse(relation.type === "indirect" ? record.parse(rules).target_mapping_rules : rules);
+        .safeParse(indirect ? indirect.data.target_mapping_rules : rules);
       if (parsed.success) keys.push(...parsed.data.map((rule) => rule.target_property.name));
     }
     return keys;

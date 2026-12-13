@@ -18,7 +18,16 @@ const definition = {
       name: "Purchases",
       data_source: { type: "resource", id: "old-id", name: "orders" },
       data_properties: [
-        { name: "reference", type: "string", mapped_field: { name: "key", type: "string" } },
+        {
+          name: "reference",
+          type: "string",
+          mapped_field: {
+            name: "key",
+            type: "string",
+            display_name: "订单号",
+            comment: "采购资源中的订单编号",
+          },
+        },
       ],
       primary_keys: ["reference"],
       display_key: "reference",
@@ -105,6 +114,16 @@ it("pages the whole catalog, previews without writes, and refuses ambiguous or m
         { ...purchase, id: "incompatible", name: "Wrong schema" },
         { ...purchase, id: "missing", name: "Missing" },
       ],
+      relation_types: [
+        {
+          id: "incomplete",
+          name: "Incomplete indirect relation",
+          type: "indirect",
+          source_object_type_id: "incompatible",
+          target_object_type_id: "incompatible",
+          mapping_rules: null,
+        },
+      ],
     },
     { ...options, resourceMap: { incompatible: "wrong", missing: "outside" } },
   );
@@ -146,6 +165,7 @@ it("imports detached, preserves the full object definition on an explicit rebind
           object_types: [
             {
               id: "purchase",
+              data_properties: purchase.data_properties,
               logic_properties: [
                 { name: "compute", type: "tool" },
                 { name: "native", type: "cypher", data_source: { statement: "RETURN 1" } },
