@@ -10,6 +10,34 @@ Work with Business Knowledge Networks: list/inspect networks, query their schema
 - This SDK owns the **platform side**: HTTP push/pull, encoding detection + UTF-8 normalization on `.bkn`, packaging for upload.
 - macOS packaging must set `COPYFILE_DISABLE=1` so `._*` metadata files don't break backend tar parsing.
 
+## Cross-environment JSON migration
+
+Export a full network on the source platform, then preview it against a target Vega catalog.
+
+```sh
+openbkn --base-url "$SOURCE_URL" --json bkn get "$SOURCE_NETWORK" --export > network.json
+openbkn --base-url "$TARGET_URL" --json bkn migrate network.json "$TARGET_CATALOG" --id "$NEW_NETWORK"
+```
+
+Add `--mapping-file mapping.json` for a JSON object such as
+`{"purchase_order":"target-resource-id"}`. Explicit mappings take priority. Otherwise,
+the SDK looks for the exact exported resource name, then the object type name, within
+the target catalog. It checks that the selected resource is active and enabled and
+that the mapped columns and declared types match. Existing detached object types
+require explicit mappings.
+
+Add `--apply` to create a new network on `main`. Use `--name` if the exported name
+already exists on the target. Missing, ambiguous, or incompatible resources leave
+their object types detached. Review the report for each binding, including whether a
+one-row query returned a row or an empty result. Binding and verification errors are
+reported per object, and the CLI exits with status 1 for those errors and preflight
+lookup failures during apply. The new network remains available for inspection.
+The report also lists external action, logic property and relation dependencies that
+need separate setup. Cypher logic properties retain their statements. A target that
+has retired legacy tool or metric logic properties can reject their definitions.
+Such definitions appear in the preview, so they can be converted before apply.
+SDK callers can use `client.kn.migrate(definition, options)`.
+
 ## User-visible behavior
 
 - `openbkn bkn object-metric validate <kn-id>` validates an unsaved Object Metric V1 definition. The SDK's `kn.objectMetricValidate` returns `{ valid, issues, output_shape }`; a completed `valid: false` result does not throw, and the CLI exits with code 1. Malformed or empty responses are rejected. The canonical endpoint is `/object-metrics/validate`.

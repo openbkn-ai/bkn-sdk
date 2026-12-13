@@ -128,6 +128,11 @@ export {
 } from "./api/context-loader.js";
 export { kn } from "./resources/knowledge-networks.js";
 export type {
+  KnowledgeNetworkMigrationReport,
+  MigrateKnowledgeNetworkOptions,
+  MigrationObjectReport,
+} from "./resources/bkn-migration.js";
+export type {
   ListObjectMetricsOptions,
   ObjectMetricCondition,
   ObjectMetricConditionGroup,

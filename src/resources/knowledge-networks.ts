@@ -113,6 +113,7 @@ import { HttpError, InputError } from "../utils/errors.js";
 import { lostIndexWarnings, snapshotObjectTypes } from "../utils/push-integrity.js";
 import { extractTarToDirectory, packDirectoryToTar } from "../utils/tar.js";
 import { type CreateFromCatalogOptions, createFromCatalog } from "./bkn-create.js";
+import { type MigrateKnowledgeNetworkOptions, migrateKnowledgeNetwork } from "./bkn-migration.js";
 
 /** Concurrent per-id detail reads when hydrating object-type summaries. */
 const DETAIL_CONCURRENCY = 6;
@@ -334,6 +335,8 @@ export function kn(ctx: RequestContext) {
     ) => runCypherQuery(ctx, knId, { query, parameters: opts?.parameters }, opts?.branch),
     bknResources: (opts?: BknResourceListOptions) => listBknResources(ctx, opts),
     createFromCatalog: (opts: CreateFromCatalogOptions) => createFromCatalog(ctx, opts),
+    migrate: (definition: unknown, opts: MigrateKnowledgeNetworkOptions) =>
+      migrateKnowledgeNetwork(ctx, definition, opts),
     /** Pack a local BKN directory and upload it as a knowledge network. */
     push: async (
       dir: string,
