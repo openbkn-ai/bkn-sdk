@@ -3,6 +3,7 @@
 
 /** `openbkn bkn …` — knowledge networks. */
 import { Command } from "commander";
+import { z } from "zod";
 import type { CapabilityAttachEntry } from "../api/bkn-backend.js";
 import type { ObjectMetricQuery, ObjectMetricTrial } from "../api/object-metrics.js";
 import { group, groupChildren, guide } from "../help/grouped-help.js";
@@ -1195,6 +1196,35 @@ should be able to account for.
     });
 
   bkn
+    .command("migrate <export-file> <catalog-id>")
+    .description("Preview or import a knowledge network with bindings to a target Vega catalog")
+    .requiredOption("--id <new-network-id>", "new target knowledge network ID")
+    .option("--name <name>", "target network name (default: exported name)")
+    .option(
+      "--mapping-file <file>",
+      "JSON object mapping exported object IDs to target resource IDs",
+    )
+    .option("--apply", "create the network and apply compatible bindings")
+    .action(async (file: string, catalogId: string, opts, cmd: Command) => {
+      const report = await clientFrom(cmd).kn.migrate(readBody({ bodyFile: file }), {
+        catalogId,
+        networkId: opts.id,
+        name: opts.name,
+        resourceMap: opts.mappingFile
+          ? z.record(z.string()).parse(readBody({ bodyFile: opts.mappingFile }))
+          : undefined,
+        apply: opts.apply,
+      });
+      printJson(report, outputOptions(cmd));
+      if (
+        report.mode === "apply" &&
+        report.objects.some((object) => object.status.endsWith("_failed"))
+      ) {
+        process.exitCode = 1;
+      }
+    });
+
+  bkn
     .command("create-from-catalog <catalog-id>")
     .description("Build a knowledge network from a Vega catalog's tables")
     .requiredOption("--name <name>", "knowledge network name")
@@ -1338,7 +1368,7 @@ should be able to account for.
       "action-execution",
       "validate",
     ],
-    WRITE: ["create", "update", "delete", "push", "create-from-catalog"],
+    WRITE: ["create", "update", "delete", "push", "migrate", "create-from-catalog"],
   });
 
   groupChildren(objectMetric, {
@@ -1404,7 +1434,13 @@ REQUEST BODIES
 CREATING FROM DATA
   create-from-catalog <catalog-id> --name "<n>" builds a network from a Vega catalog,
   then \`openbkn vega resource build <resource-id>\` produces the index. There is no
-  whole-network build.`,
+  whole-network build.
+
+MIGRATING AN EXPORT
+  \`get <kn-id> --export\` produces the JSON for \`migrate <export-file> <catalog-id> --id <new-id>\`.
+  Inspect the preview before adding --apply. A --mapping-file maps exported object type IDs
+  to resource IDs from the selected catalog. Any unresolved bindings stay detached.
+  Review the per-object report after apply, including sample query and dependency results.`,
   );
   return group(bkn, "DATA & KNOWLEDGE");
 }
