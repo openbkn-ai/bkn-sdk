@@ -695,6 +695,7 @@ export function vegaCommand(): Command {
     .option("--name <s>", "filter by name")
     .option("--catalog-id <id>", "filter by catalog id")
     .option("--enabled <bool>", "filter by enabled state", bool)
+    .option("--strategy <strategy>", `strategy: ${DiscoverStrategy.options.join(" | ")}`)
     .option("--limit <n>", "page size", int, DEFAULT_LIST_LIMIT)
     .option("--offset <n>", "page offset", int, 0)
     .option("--sort <field>", "name | create_time | update_time | next_run")
@@ -705,6 +706,7 @@ export function vegaCommand(): Command {
           name: opts.name,
           catalogId: opts.catalogId,
           enabled: opts.enabled,
+          strategy: discoverStrategy(opts.strategy),
           limit: opts.limit,
           offset: opts.offset,
           sort: discoverScheduleSort(opts.sort),

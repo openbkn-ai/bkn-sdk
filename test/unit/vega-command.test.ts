@@ -1310,6 +1310,19 @@ describe("vega optimistic updates", () => {
 });
 
 describe("vega lifecycle and document commands", () => {
+  it("filters discovery schedules by strategy", async () => {
+    const fetchMock = mockFetch({ entries: [], total_count: 0 });
+    suppressOutput();
+
+    await cli().parseAsync([...cliBase, "discover-schedule", "list", "--strategy", "count_only"], {
+      from: "user",
+    });
+
+    const url = new URL(fetchMock.mock.calls[0]?.[0] as string);
+    expect(url.pathname).toBe("/api/vega-backend/v1/discover-schedules");
+    expect(url.searchParams.get("strategy")).toBe("count_only");
+  });
+
   it("rejects invalid task filters before making a request", async () => {
     suppressOutput();
     await expect(
@@ -1969,6 +1982,7 @@ describe("vega flag validation against the contract enums", () => {
     [["sql", "--query", "SELECT 1", "--keep-alive-sec", "30"], /60 to 3600/],
     [["resource", "query", "r-1", "--keep-alive-sec", "4000"], /60 to 3600/],
     [["resource", "query", "r-1", "--binary-mode", "raw"], /--binary-mode must be one of/],
+    [["discover-schedule", "list", "--strategy", "unknown"], /invalid discover strategy/],
     [
       [
         "discover-schedule",

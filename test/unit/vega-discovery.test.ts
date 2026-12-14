@@ -52,6 +52,7 @@ describe("DiscoverSchedule APIs", () => {
       listDiscoverSchedules(ctx, {
         catalogId: "c-1",
         enabled: false,
+        strategy: "full_sync",
         sort: "next_run",
         direction: "asc",
       }),
@@ -59,8 +60,16 @@ describe("DiscoverSchedule APIs", () => {
     const url = new URL(calls(f)[0]?.[0] ?? "");
     expect(url.searchParams.get("catalog_id")).toBe("c-1");
     expect(url.searchParams.get("enabled")).toBe("false");
+    expect(url.searchParams.get("strategy")).toBe("full_sync");
     expect(url.searchParams.get("sort")).toBe("next_run");
     expect(url.searchParams.get("limit")).toBe("30");
+  });
+
+  it("omits the strategy filter when it is unset", async () => {
+    const f = mockFetch({ entries: [], total_count: 0 });
+    await listDiscoverSchedules(ctx);
+    const url = new URL(calls(f)[0]?.[0] ?? "");
+    expect(url.searchParams.has("strategy")).toBe(false);
   });
 
   it("creates, gets, and strictly updates a schedule with its expected version", async () => {
