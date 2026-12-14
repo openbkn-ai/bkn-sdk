@@ -34,6 +34,10 @@ Update this table as each signal changes (e.g. live-parity count as commands are
 
 ## CLI reliability regression coverage
 
+- Project construction wire tests cover configuration, workflow and file revision fields,
+  validation and publication separation, explicit retry, and assistant history. The Python
+  OSDK tests cover authenticated reads and exact large identifiers.
+
 - Python OSDK generator tests check that the installed runtime satisfies the emitted default version range and can import the generated package.
 
 - `python/tests/test_query.py` verifies that `count()` returns a confirmed zero and raises `BknError` when the query omits its total.

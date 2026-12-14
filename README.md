@@ -355,9 +355,29 @@ Use `knVersion` to select a historical version or a draft when reading a schema.
 revision for replacement and removal. `bkn.kn.events(knId)` covers the event
 ledger and rule checks.
 
-Project owners can manage model extraction and read coverage decisions through
-`bkn.project.modelExtractions(projectId)`. `bkn.knowledgeBase` lists the datasets,
-documents, connections and sources visible to the authenticated caller.
+For project construction on Professional and higher editions, use
+`bkn.project.list()`, `bkn.project.create({ name })` or open an existing project
+with `bkn.project.forProject(projectId)`:
+
+```ts
+const project = bkn.project.forProject(projectId);
+const current = await project.get();
+const delivery = await project.getDelivery();
+console.log(current.round, current.draft_revision, delivery.can_publish);
+```
+
+The project resource covers configuration and source changes, workflow progress,
+file extraction, candidate models, validation, publication and assistant
+history. For revision-bound operations, use the latest project's `round` and
+`draft_revision`. Validation results are advisory. Read delivery state and
+review its warnings before calling `publish` with release notes. If the result
+is pending, inspect delivery state before calling `retryPublication`.
+
+`bkn.project.modelExtractions(projectId)` is deprecated and applies to the
+legacy v0.2.x service. On construction deployments, use `extractFileConcepts`,
+`buildFileModel` and `buildFileInstances` with the source's pinned content
+version. `bkn.knowledgeBase` lists the datasets, documents, connections and
+sources visible to the authenticated caller.
 
 ## Develop
 

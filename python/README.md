@@ -516,6 +516,26 @@ REST twin, and for arguments a route accepts but does not publish.
 `search` and `search_instances` are the same thing wrapped by hand.
 [`examples/platform/`](examples/platform) runs the whole surface.
 
+### Project construction
+
+`bkn_osdk.projects()` reads construction projects on Professional and higher
+editions. It uses the current OSDK context or an explicitly supplied
+`context=Context(...)`.
+
+```python
+from bkn_osdk import projects
+
+catalog = projects()
+page = catalog.list(limit=12)
+project = catalog.for_project(project_id)
+candidate = project.draft()
+delivery = project.delivery()
+```
+
+The project reader also exposes source changes, workflow history, rounds, and
+assistant conversations. Project administration and workflow writes use the
+TypeScript SDK or an explicit HTTP request.
+
 ### Features of a higher edition
 
 Some features belong to the Professional or Enterprise edition: Execution Factory,

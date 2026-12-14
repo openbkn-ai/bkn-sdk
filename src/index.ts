@@ -388,4 +388,24 @@ export type {
   KnowledgeBaseResponse,
   ProjectModelExtraction,
 } from "./resources/documents.js";
+export type {
+  ConstructionAssistantInput,
+  ConstructionBuildInput,
+  ConstructionConfiguration,
+  ConstructionDelivery,
+  ConstructionDimension,
+  ConstructionDimensionInput,
+  ConstructionFileRef,
+  ConstructionModel,
+  ConstructionPackage,
+  ConstructionProject,
+  ConstructionProjectListQuery,
+  ConstructionPublishInput,
+  ConstructionRelease,
+  ConstructionScenarios,
+  ConstructionValidationInput,
+  ConstructionWorkflow,
+  ConstructionWorkflowInput,
+  CreateConstructionProject,
+} from "./resources/project-construction.js";
 export type { ActionTypeList, KnReadOptions } from "./api/knowledge-networks.js";
