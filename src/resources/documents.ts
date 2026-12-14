@@ -5,6 +5,7 @@ import { request } from "../api/http.js";
 import type { RequestContext } from "../types.js";
 import { InputError } from "../utils/errors.js";
 import { parseBigIntJSON } from "../utils/json-bigint.js";
+import { projectConstruction } from "./project-construction.js";
 
 type Integer = number | bigint;
 
@@ -55,6 +56,8 @@ type ExtractionRequest = {
 
 export function project(ctx: RequestContext) {
   return {
+    ...projectConstruction(ctx),
+    /** @deprecated Legacy project API. Use forProject(projectId).buildFileModel() on construction deployments. */
     modelExtractions: (projectId: string) => {
       const base = `/api/bkn-project/v1/projects/${segment(projectId)}/kb/model-extractions`;
       const action = (id: string, name: "apply" | "stop") =>

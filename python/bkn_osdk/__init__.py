@@ -57,6 +57,7 @@ from .identity import Me, me
 from .mcp import ToolResult, call_tool, tool_catalog
 from .metrics import Metric
 from .platform_info import PlatformInfo, platform_info
+from .projects import ConstructionProject, ConstructionProjects, projects
 from .query import Comparison, Composite, Filter, ObjectSet, Page, Sort, to_condition
 from .schema import (
     KnSchema,
@@ -85,6 +86,8 @@ __all__ = [
     "BknError",
     "Comparison",
     "Composite",
+    "ConstructionProject",
+    "ConstructionProjects",
     "Context",
     "EditionRequired",
     "EditionToolRequired",
@@ -123,6 +126,7 @@ __all__ = [
     "me",
     "oauth",
     "platform_info",
+    "projects",
     "request",
     "resolve_context",
     "search",

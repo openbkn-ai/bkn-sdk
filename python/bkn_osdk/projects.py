@@ -1,0 +1,169 @@
+# Copyright (c) 2026 OpenBKN. All rights reserved.
+# Licensed under the Apache License, Version 2.0. See the LICENSE file in the project root.
+
+"""Read Enterprise construction projects with the authenticated OSDK context."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Any
+from urllib.parse import quote
+
+from .config import Context, resolve_context
+from .errors import BknError, InputError
+from .http import QueryValue, request
+
+_BASE = "/api/bkn-project/v1/construction"
+
+
+def _segment(value: str | int) -> str:
+    text = str(value)
+    if not text.strip() or text in (".", ".."):
+        raise InputError("A valid identifier is required.")
+    return quote(text, safe="")
+
+
+def _read(
+    context: Context, path: str, query: dict[str, QueryValue] | None = None
+) -> dict[str, Any]:
+    body = request(context, _BASE + path, query=query)
+    if not isinstance(body, dict):
+        raise BknError("Expected a project response object.")
+    return body
+
+
+@dataclass(frozen=True)
+class ConstructionProject:
+    """Read an existing project and inspect its candidate and published state."""
+
+    context: Context
+    id: str
+
+    def _path(self, suffix: str) -> str:
+        return f"/projects/{_segment(self.id)}{suffix}"
+
+    def _read(self, suffix: str, **query: QueryValue) -> dict[str, Any]:
+        return _read(self.context, self._path(suffix), query)
+
+    def get(self) -> dict[str, Any]:
+        return self._read("")
+
+    def export_package(self) -> dict[str, Any]:
+        """Read the portable project configuration package."""
+        return self._read("/export")
+
+    def workflow(self) -> dict[str, Any]:
+        """Return the workflow envelope, with a null workflow before the first run."""
+        return self._read("/workflow")
+
+    def workflows(self, *, offset: int | None = None) -> dict[str, Any]:
+        return self._read("/workflows", offset=offset)
+
+    def source_changes(self) -> dict[str, Any]:
+        return self._read("/source-changes")
+
+    def file_version_changes(self) -> dict[str, Any]:
+        return self._read("/file-version-changes")
+
+    def list_file_concepts(self) -> list[dict[str, Any]] | None:
+        body = request(self.context, _BASE + self._path("/file-concepts"))
+        if body is None:
+            return None
+        if not isinstance(body, list) or any(not isinstance(row, dict) for row in body):
+            raise BknError("Expected a list of file concept summaries.")
+        return body
+
+    def file_concepts(self, base_id: int, file_id: int, version_id: str) -> dict[str, Any]:
+        """Read extraction evidence for one pinned file version."""
+        return self._read(
+            f"/file-concepts/{_segment(base_id)}/{_segment(file_id)}/{_segment(version_id)}"
+        )
+
+    def draft(self) -> dict[str, Any]:
+        return self._read("/draft")
+
+    def running_model(self) -> dict[str, Any]:
+        return self._read("/running-model")
+
+    def published_model(self, version: int) -> dict[str, Any]:
+        return self._read(f"/versions/{_segment(version)}/model")
+
+    def sample(self, resource_id: str) -> dict[str, Any]:
+        return self._read("/sample", resource_id=resource_id)
+
+    def scenarios(self) -> dict[str, Any]:
+        return self._read("/validation-scenarios")
+
+    def delivery(self) -> dict[str, Any]:
+        return self._read("/delivery")
+
+    def rounds(self, *, offset: int | None = None) -> dict[str, Any]:
+        return self._read("/rounds", offset=offset)
+
+    def conversations(self, *, offset: int | None = None) -> dict[str, Any]:
+        return self._read("/assistant/conversations", offset=offset)
+
+    def conversation(self, conversation_id: str) -> dict[str, Any]:
+        return self._read(f"/assistant/conversations/{_segment(conversation_id)}")
+
+    def knowledge_bases(
+        self,
+        *,
+        knowledge_base_id: str | None = None,
+        limit: int | None = None,
+        cursor: str | None = None,
+    ) -> dict[str, Any]:
+        return self._read(
+            "/kb/knowledge-bases", knowledge_base_id=knowledge_base_id, limit=limit, cursor=cursor
+        )
+
+    def knowledge_catalogs(
+        self, knowledge_base_id: str, *, limit: int | None = None, cursor: str | None = None
+    ) -> dict[str, Any]:
+        return self._read(
+            "/kb/catalogs", knowledge_base_id=knowledge_base_id, limit=limit, cursor=cursor
+        )
+
+    def knowledge_files(self, knowledge_base_id: str, **filters: QueryValue) -> dict[str, Any]:
+        return self._read("/kb/files", knowledge_base_id=knowledge_base_id, **filters)
+
+    def knowledge_summary(self, knowledge_base_id: str, **filters: QueryValue) -> dict[str, Any]:
+        return self._read("/kb/summary", knowledge_base_id=knowledge_base_id, **filters)
+
+
+@dataclass(frozen=True)
+class ConstructionProjects:
+    """The construction projects visible to the authenticated account."""
+
+    context: Context
+
+    def list(
+        self,
+        *,
+        keyword: str | None = None,
+        status: str | None = None,
+        limit: int | None = None,
+        offset: int | None = None,
+    ) -> dict[str, Any]:
+        return _read(
+            self.context,
+            "/projects",
+            {
+                "keyword": keyword,
+                "status": status,
+                "limit": limit,
+                "offset": offset,
+            },
+        )
+
+    def for_project(self, project_id: str) -> ConstructionProject:
+        return ConstructionProject(self.context, project_id)
+
+    def target(self, network_id: str) -> dict[str, Any]:
+        """Read the current baseline and project binding of an existing network."""
+        return _read(self.context, f"/targets/{_segment(network_id)}")
+
+
+def projects(*, context: Context | None = None) -> ConstructionProjects:
+    """Create a reader for the Professional-and-above project construction API."""
+    return ConstructionProjects(context if context is not None else resolve_context())
