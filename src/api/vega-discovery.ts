@@ -63,6 +63,7 @@ export interface ListDiscoverSchedulesOptions {
   name?: string;
   catalogId?: string;
   enabled?: boolean;
+  strategy?: DiscoverStrategy;
   offset?: number;
   limit?: number;
   sort?: DiscoverScheduleSort;
@@ -105,6 +106,7 @@ export async function listDiscoverSchedules(
       name: opts.name || undefined,
       catalog_id: opts.catalogId || undefined,
       enabled: opts.enabled === undefined ? undefined : String(opts.enabled),
+      strategy: opts.strategy,
       offset: opts.offset,
       limit: opts.limit ?? DEFAULT_LIST_LIMIT,
       sort: opts.sort,
