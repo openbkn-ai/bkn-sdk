@@ -28,13 +28,14 @@ from bkn_osdk.codegen.kn_rest import generate_kn_module
 
 ROOT = Path(__file__).parent.parent
 CONTRACT = json.loads((ROOT / "contracts" / "kn-rest.json").read_text(encoding="utf-8"))
+OPERATIONS: list[dict[str, Any]] = CONTRACT["operations"]
 KN = "ecommerce_ops_bkn_public"
 PLATFORM = "https://platform.example"
 CONTEXT = Context(base_url=PLATFORM, token="t-1")
 
 
 def operation(name: str) -> dict[str, Any]:
-    return next(op for op in CONTRACT["operations"] if op["operation"] == name)
+    return next(op for op in OPERATIONS if op["operation"] == name)
 
 
 # ---- the generated file is the contract's own output -------------------------
@@ -52,7 +53,7 @@ def test_query_contract_exposes_sorting_metadata(name: str) -> None:
 
 
 def test_every_route_in_the_contract_is_exported() -> None:
-    expected = {op["operation"].replace("-", "_") for op in CONTRACT["operations"]}
+    expected = {op["operation"].replace("-", "_") for op in OPERATIONS}
 
     assert set(kn.__all__) == expected
 
@@ -66,7 +67,7 @@ def test_the_compatibility_shell_is_not_generated() -> None:
     """The spec calls `kn_search` a shell for existing callers. Generating it
     would hand new code a front door onto a route being retired."""
     assert not hasattr(kn, "kn_search")
-    assert all(op["operation"] != "kn_search" for op in CONTRACT["operations"])
+    assert all(op["operation"] != "kn_search" for op in OPERATIONS)
 
 
 # ---- what the emitter decides for the caller ---------------------------------

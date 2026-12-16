@@ -105,7 +105,7 @@ describe("API resource draft preview", () => {
     category: "api",
     api_effect_type: "read",
     api_definition: { request: { method: "GET", path: "/orders" } },
-    validation: { paging: { mode: "single", offset: 0, limit: 2 } },
+    api_validation: { paging: { mode: "single", offset: 0, limit: 2 } },
   } satisfies PreviewAPIResourceRequest;
 
   it("sends the draft without either schema and preserves response contract numbers", async () => {
@@ -165,8 +165,8 @@ describe("API resource draft preview", () => {
     },
   );
 
-  it("passes explicit null validation through as a draft without sample inputs", async () => {
-    const withoutSample = { ...draft, validation: null } satisfies PreviewAPIResourceRequest;
+  it("passes explicit null api_validation through as a draft without sample inputs", async () => {
+    const withoutSample = { ...draft, api_validation: null } satisfies PreviewAPIResourceRequest;
     const empty = {
       schema_definition: [],
       entries: [],
@@ -176,6 +176,22 @@ describe("API resource draft preview", () => {
 
     await expect(resources(ctx).preview(withoutSample)).resolves.toEqual(empty);
     expect(JSON.parse(firstCall(fetchMock)[1].body as string)).toEqual(withoutSample);
+  });
+
+  it.each([
+    { validation: { paging: { limit: 3 } }, api_validation: undefined },
+    { validation: null, api_validation: draft.api_validation },
+  ])("rejects a legacy validation key before sending %j", async (validationFields) => {
+    const fetchMock = mockFetch({
+      schema_definition: [],
+      entries: [],
+      api_preview: { status_code: 204, content_type: "", state: "provide_schema" },
+    });
+    const preview = resources(ctx).preview({ ...draft, ...validationFields });
+
+    await expect(preview).rejects.toBeInstanceOf(InputError);
+    await expect(preview).rejects.toThrow(/Rename validation to api_validation/);
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it("returns alternative paths and forwards the selected root path unchanged", async () => {
@@ -231,7 +247,7 @@ describe("API resource draft preview", () => {
       client.preview({ ...draft, api_definition: { request: { method: "GET", path: "" } } }),
     ).rejects.toThrow(/request/);
     await expect(
-      client.preview({ ...draft, validation: { paging: { mode: "single", cursor: "x" } } }),
+      client.preview({ ...draft, api_validation: { paging: { mode: "single", cursor: "x" } } }),
     ).rejects.toThrow(/single-page/);
     expect(fetchMock).not.toHaveBeenCalled();
   });
@@ -261,9 +277,9 @@ describe("API resource save validation timeout", () => {
     name: "orders",
     api_effect_type: "read",
   };
-  const current = resourceFixture({ ...body, schema_definition: schema });
-
-  function mockSave(delay: number) {
+  const updateBody = { id: "r-1", name: body.name, expected_update_time: 42 };
+  function mockSave(delay: number, currentSchema: ResourceProperty[] = schema) {
+    const current = resourceFixture({ ...body, schema_definition: currentSchema });
     const fetchMock = vi.fn((_url: string, init: RequestInit) => {
       if (init.method === "GET") {
         return Promise.resolve(new Response(stringifyBigIntJSON({ entries: [current] })));
@@ -312,11 +328,11 @@ describe("API resource save validation timeout", () => {
     ],
     [
       "raw definition replacement",
-      () => updateResourceRaw(ctx, "r-1", { ...body, api_definition: apiDefinition }),
+      () => updateResourceRaw(ctx, "r-1", { ...updateBody, api_definition: apiDefinition }),
     ],
     [
       "raw mapping update",
-      () => updateResourceRaw(ctx, "r-1", { ...body, schema_definition: schema }),
+      () => updateResourceRaw(ctx, "r-1", { ...updateBody, schema_definition: schema }),
     ],
   ] as const)("lets a slow %s complete within the preview budget", async (_name, submit) => {
     vi.useFakeTimers();
@@ -353,9 +369,10 @@ describe("API resource save validation timeout", () => {
       "raw resource metadata",
       () =>
         updateResourceRaw(ctx, "r-1", {
-          ...body,
+          ...updateBody,
           description: "edited",
           api_definition: null,
+          logical_view_definition: null,
           schema_definition: null,
         }),
     ],
@@ -370,6 +387,30 @@ describe("API resource save validation timeout", () => {
       vi.useRealTimers();
     }
   });
+
+  it.each([
+    { name: "_id", originalName: "_id", needsProbe: true },
+    { name: "_score", originalName: "_score", needsProbe: true },
+    { name: "field_score_2", originalName: "_score", needsProbe: false },
+  ])(
+    "uses the deadline for a display-name edit of $name",
+    async ({ name, originalName, needsProbe }) => {
+      vi.useFakeTimers();
+      try {
+        const field = { name, original_name: originalName, type: "integer", filterable: true };
+        const delay = needsProbe ? 149_000 : 31_200;
+        mockSave(delay, [field]);
+        const result = updateResource(ctx, "r-1", {
+          schemaDefinition: [{ ...field, display_name: "Display label" }],
+        }).catch((error: unknown) => error);
+        await vi.advanceTimersByTimeAsync(delay);
+        if (needsProbe) expect(await result).not.toBeInstanceOf(Error);
+        else expect(await result).toMatchObject({ name: "AbortError" });
+      } finally {
+        vi.useRealTimers();
+      }
+    },
+  );
 });
 
 describe("ResourceLocalStatus", () => {
@@ -486,6 +527,46 @@ describe("Custom SQL logical views", () => {
 
       await vi.advanceTimersByTimeAsync(60_000);
       await expect(result).resolves.toEqual(method === "POST" ? { id: current.id } : undefined);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it.each([
+    { kind: "query", viewDefinition: definition, needsProbe: true },
+    {
+      kind: "query with an ignored derived source ID",
+      viewDefinition: { ...definition, source_resource_id: "orders" },
+      needsProbe: true,
+    },
+    {
+      kind: "derived",
+      viewDefinition: { source_resource_id: "orders" },
+      needsProbe: false,
+    },
+  ])("uses the deadline for a raw $kind view update", async ({ viewDefinition, needsProbe }) => {
+    vi.useFakeTimers();
+    try {
+      const body = {
+        id: "r-1",
+        name: "regions",
+        expected_update_time: 42,
+        logical_view_definition: viewDefinition,
+        schema_definition: schemaDefinition,
+      };
+      const fetchMock = vi.fn<typeof fetch>((_url, init) =>
+        delayedResponse(init?.signal, 60_000, new Response(null, { status: 204 })),
+      );
+      vi.stubGlobal("fetch", fetchMock);
+      const result = updateResourceRaw(ctx, body.id, body).catch((error: unknown) => error);
+
+      await vi.advanceTimersByTimeAsync(60_000);
+      if (needsProbe) await expect(result).resolves.toBeUndefined();
+      else await expect(result).resolves.toMatchObject({ name: "AbortError" });
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      const [, init] = firstCall(fetchMock);
+      expect(init.method).toBe("PUT");
+      expect(JSON.parse(init.body as string)).toEqual(body);
     } finally {
       vi.useRealTimers();
     }
@@ -903,14 +984,15 @@ describe("composite logical views", () => {
     expect(new URL(url).pathname).toBe("/api/vega-backend/v1/resources/r-1");
     expect(init.method).toBe("PUT");
     const body = JSON.parse(init.body as string);
-    expect(body).toMatchObject({
-      ...draft,
-      enabled: true,
+    expect(body).toEqual({
+      id: "r-1",
+      name: current.name,
+      tags: [],
       description: "Edited",
       expected_update_time: current.update_time,
+      logical_view_definition: join,
       schema_definition: schema,
     });
-    expect(body).not.toHaveProperty("source_resources");
   });
 
   it.each([
@@ -1410,9 +1492,17 @@ describe("updateResource", () => {
 
       const calls = (f as unknown as { mock: { calls: CallArgs[] } }).mock.calls;
       expect(calls).toHaveLength(2);
-      const body = JSON.parse(calls[1]?.[1].body as string);
-      expect(body).toMatchObject({ name: "renamed", enabled: true, expected_update_time: 2 });
-      expect(body).not.toHaveProperty("status");
+      const [url, init] = calls[1]!;
+      expect(init.method).toBe("PUT");
+      expect(new URL(url).pathname).toBe("/api/vega-backend/v1/resources/r-1");
+      const body = JSON.parse(init.body as string);
+      expect(body).toEqual({
+        id: "r-1",
+        name: "renamed",
+        tags: [],
+        description: "",
+        expected_update_time: 2,
+      });
     },
   );
 
@@ -1470,6 +1560,23 @@ describe("updateResource", () => {
     expect(schema[1]?.filterable).toBe(false);
   });
 
+  it("omits stale table index keys from metadata-only updates after a field rename", async () => {
+    const current = resourceFixture({
+      schema_definition: [
+        { name: "order_id", original_name: "id", type: "integer", filterable: true },
+      ],
+      index_config: { primary_key_fields: ["id"] },
+    });
+    const f = mockFetch({ entries: [current] });
+
+    await updateResource(ctx, "r-1", { description: "updated description" });
+
+    const calls = (f as unknown as { mock: { calls: CallArgs[] } }).mock.calls;
+    const body = JSON.parse(calls[1]?.[1].body as string);
+    expect(body).not.toHaveProperty("index_config");
+    expect(body.description).toBe("updated description");
+  });
+
   it.each(["table", "index", "fileset", "file", "api", "topic", "metric"])(
     "omits an unchanged %s schema without revalidating its existing field flags",
     async (category) => {
@@ -1500,80 +1607,92 @@ describe("updateResource", () => {
     },
   );
 
-  it.each(["dataset", "logical_view"])(
-    "preserves the required complete %s schema on unrelated updates",
-    async (category) => {
-      const schema = [
-        { name: "title", original_name: "title", type: "string", filterable: false },
-        { name: "id", original_name: "id", type: "integer", filterable: true },
-      ];
+  it("preserves the required complete derived view schema on unrelated updates", async () => {
+    const schema = [
+      { name: "title", original_name: "title", type: "string", filterable: false },
+      { name: "id", original_name: "id", type: "integer", filterable: true },
+    ];
+    const f = mockFetch({
+      entries: [
+        resourceFixture({
+          category: "logical_view",
+          schema_definition: schema,
+          logical_type: "derived",
+          logical_view_definition: { source_resource_id: "source-1" },
+        }),
+      ],
+    });
+    await updateResource(ctx, "r-1", { description: "updated description" });
+    const calls = (f as unknown as { mock: { calls: CallArgs[] } }).mock.calls;
+    const body = JSON.parse(calls[1]?.[1].body as string);
+    expect(body.schema_definition).toEqual(schema);
+    expect(body.description).toBe("updated description");
+    expect(body).not.toHaveProperty("logical_type");
+    expect(body.logical_view_definition).toEqual({ source_resource_id: "source-1" });
+    expect(schema[0]?.filterable).toBe(false);
+  });
+
+  it("rejects an incomplete derived view schema before PUT without inventing flags", async () => {
+    for (const schema of [
+      undefined,
+      [],
+      [
+        { name: "id", filterable: false },
+        { name: "legacy", type: "string" },
+      ],
+    ]) {
       const f = mockFetch({
         entries: [
           resourceFixture({
-            category,
+            category: "logical_view",
             schema_definition: schema,
-            ...(category === "logical_view"
-              ? {
-                  logical_type: "derived",
-                  logical_view_definition: { source_resource_id: "source-1" },
-                }
-              : {}),
+            logical_type: "derived",
+            logical_view_definition: { source_resource_id: "source-1" },
           }),
         ],
       });
+      const error = await updateResource(ctx, "r-1", { name: "renamed" }).catch(
+        (error: unknown) => error,
+      );
+      expect(error).toBeInstanceOf(InputError);
+      expect(error).toHaveProperty("message", expect.stringContaining("schemaDefinition"));
+      expect(error).toHaveProperty(
+        "message",
+        expect.stringContaining("explicit boolean filterable"),
+      );
+      expect(error).toHaveProperty("message", expect.stringContaining("compatible backend"));
+      const calls = (f as unknown as { mock: { calls: CallArgs[] } }).mock.calls;
+      expect(calls).toHaveLength(1);
+      expect(calls[0]?.[1].method ?? "GET").toBe("GET");
+      if (schema?.length) expect(schema[1]).not.toHaveProperty("filterable");
+    }
+  });
+
+  it.each([true, undefined])(
+    "omits a legacy Dataset schema with filterable=%s from metadata-only updates",
+    async (filterable) => {
+      const f = mockFetch({
+        entries: [
+          resourceFixture({
+            category: "dataset",
+            schema_definition: [
+              { name: "_legacy", original_name: "_legacy", type: "string", filterable },
+            ],
+          }),
+        ],
+      });
+
       await updateResource(ctx, "r-1", { description: "updated description" });
+
       const calls = (f as unknown as { mock: { calls: CallArgs[] } }).mock.calls;
       const body = JSON.parse(calls[1]?.[1].body as string);
-      expect(body.schema_definition).toEqual(schema);
-      expect(body.description).toBe("updated description");
-      if (category === "logical_view") {
-        expect(body.logical_type).toBe("derived");
-        expect(body.logical_view_definition).toEqual({ source_resource_id: "source-1" });
-      }
-      expect(schema[0]?.filterable).toBe(false);
-    },
-  );
-
-  it.each(["dataset", "logical_view"])(
-    "rejects an incomplete read %s schema before PUT without inventing flags",
-    async (category) => {
-      for (const schema of [
-        undefined,
-        [],
-        [
-          { name: "id", filterable: false },
-          { name: "legacy", type: "string" },
-        ],
-      ]) {
-        const f = mockFetch({
-          entries: [
-            resourceFixture({
-              category,
-              schema_definition: schema,
-              ...(category === "logical_view"
-                ? {
-                    logical_type: "derived",
-                    logical_view_definition: { source_resource_id: "source-1" },
-                  }
-                : {}),
-            }),
-          ],
-        });
-        const error = await updateResource(ctx, "r-1", { name: "renamed" }).catch(
-          (error: unknown) => error,
-        );
-        expect(error).toBeInstanceOf(InputError);
-        expect(error).toHaveProperty("message", expect.stringContaining("schemaDefinition"));
-        expect(error).toHaveProperty(
-          "message",
-          expect.stringContaining("explicit boolean filterable"),
-        );
-        expect(error).toHaveProperty("message", expect.stringContaining("compatible backend"));
-        const calls = (f as unknown as { mock: { calls: CallArgs[] } }).mock.calls;
-        expect(calls).toHaveLength(1);
-        expect(calls[0]?.[1].method ?? "GET").toBe("GET");
-        if (schema?.length) expect(schema[1]).not.toHaveProperty("filterable");
-      }
+      expect(body).toEqual({
+        id: "r-1",
+        name: "orders",
+        tags: [],
+        description: "updated description",
+        expected_update_time: 2,
+      });
     },
   );
 
@@ -1636,7 +1755,7 @@ describe("updateResource", () => {
     expect(body.name).toBe("renamed");
   });
 
-  it("preserves logical_type on a logical view PUT", async () => {
+  it("sends the saved logical view definition without its type on PUT", async () => {
     const f = mockFetch({
       entries: [
         resourceFixture({
@@ -1652,7 +1771,7 @@ describe("updateResource", () => {
     await updateResource(ctx, "r-1", { name: "renamed" });
     const calls = (f as unknown as { mock: { calls: CallArgs[] } }).mock.calls;
     const body = JSON.parse(calls[1]?.[1].body as string);
-    expect(body.logical_type).toBe("derived");
+    expect(body).not.toHaveProperty("logical_type");
     expect(body.logical_view_definition).toEqual({ source_resource_id: "source-1" });
     expect(body).not.toHaveProperty("logic_definition");
     expect(body).not.toHaveProperty("logic_type");
@@ -1679,7 +1798,7 @@ describe("updateResource", () => {
     const calls = (f as unknown as { mock: { calls: CallArgs[] } }).mock.calls;
     const body = JSON.parse(calls[1]?.[1].body as string);
     expect(body.logical_view_definition).toEqual(definition);
-    expect(body.logical_type).toBe("derived");
+    expect(body).not.toHaveProperty("logical_type");
     expect(body).not.toHaveProperty("logic_definition");
     expect(body).not.toHaveProperty("logic_type");
   });
@@ -1704,21 +1823,21 @@ describe("updateResource", () => {
     const calls = (f as unknown as { mock: { calls: CallArgs[] } }).mock.calls;
     expect(new URL(calls[1]?.[0] ?? "").pathname).toBe("/api/vega-backend/v1/resources/r-1");
     const body = JSON.parse(calls[1]?.[1].body as string);
-    expect(body.name).toBe("orders");
-    expect(body.catalog_id).toBe("c-1");
-    expect(body.enabled).toBe(true);
-    expect(body).not.toHaveProperty("schema");
-    expect(body).not.toHaveProperty("source_identifier");
-    expect(body).not.toHaveProperty("source_metadata");
-    expect(body.index_config).toEqual({
-      primary_key_fields: ["id"],
-      incremental_fields: ["updated_at"],
-      default_keyword_ignore_above: 512,
+    expect(body).toEqual({
+      id: "r-1",
+      name: "orders",
+      tags: [],
+      description: "",
+      index_config: {
+        primary_key_fields: ["id"],
+        incremental_fields: ["updated_at"],
+        default_keyword_ignore_above: 512,
+      },
+      expected_update_time: 1720000000123,
     });
-    expect(body.expected_update_time).toBe(1720000000123);
   });
 
-  it("strips the server-written vector dimension from both the read schema and a patch", async () => {
+  it("strips the server-written vector dimension from an explicit Dataset schema update", async () => {
     const vector = (dimension: number) => ({
       feature_type: "vector",
       name: "emb",
@@ -1738,20 +1857,17 @@ describe("updateResource", () => {
     await updateResource(ctx, "r-1", { name: "renamed" });
     await updateResource(ctx, "r-1", {
       schemaDefinition: [
-        { name: "body", type: "text", filterable: false, features: [vector(1024)] },
+        { name: "body", type: "text", filterable: false, features: [vector(1024), keyword] },
       ],
     });
     const calls = (f as unknown as { mock: { calls: CallArgs[] } }).mock.calls;
     const echoed = JSON.parse(calls[1]?.[1].body as string);
-    expect(echoed.schema_definition[0].features).toEqual([
-      { feature_type: "vector", name: "emb", config: { embedding_model: "m-1" } },
-      keyword,
-    ]);
+    expect(echoed).not.toHaveProperty("schema_definition");
     const patched = JSON.parse(calls[3]?.[1].body as string);
     expect(patched.schema_definition[0].features).toEqual([
       { feature_type: "vector", name: "emb", config: { embedding_model: "m-1" } },
+      keyword,
     ]);
-    expect(echoed.schema_definition[0].filterable).toBe(false);
     expect(patched.schema_definition[0].filterable).toBe(false);
   });
 

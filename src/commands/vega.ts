@@ -1195,7 +1195,7 @@ export function vegaCommand(): Command {
       "API operation effect: read",
       oneOf("--api-effect-type", ["read"] as const),
     )
-    .option("--validation <json>", "temporary save-time filter_condition and paging")
+    .option("--api-validation <json>", "temporary save-time filter_condition and paging")
     .option("--id <id>", "explicit resource id")
     .option("--tags <t1,t2>", "comma-separated tags")
     .option("--description <s>", "description")
@@ -1280,7 +1280,7 @@ export function vegaCommand(): Command {
         opts.category !== "api" &&
         (opts.apiDefinition !== undefined ||
           opts.apiEffectType !== undefined ||
-          opts.validation !== undefined)
+          opts.apiValidation !== undefined)
       )
         throw new InputError("API options require --category api");
       if (opts.category === "api" && opts.apiDefinition === undefined)
@@ -1335,11 +1335,11 @@ export function vegaCommand(): Command {
                   parsePreciseJSON,
                 ) as unknown as APIDefinition,
                 schemaDefinition: schemaDefinition ?? [],
-                ...(opts.validation !== undefined
+                ...(opts.apiValidation !== undefined
                   ? {
                       validation: parseJsonObject(
-                        opts.validation,
-                        "--validation",
+                        opts.apiValidation,
+                        "--api-validation",
                         parsePreciseJSON,
                       ),
                     }
@@ -1369,7 +1369,7 @@ export function vegaCommand(): Command {
     .command("update <id>")
     .description("Update resource metadata, schema, features, or API definition")
     .option("--api-definition <json>", "replacement API operation definition")
-    .option("--validation <json>", "temporary save-time filter_condition and paging")
+    .option("--api-validation <json>", "temporary save-time filter_condition and paging")
     .option("--name <s>", "resource name")
     .option("--tags <t1,t2>", "comma-separated tags")
     .option("--description <s>", "description")
@@ -1389,7 +1389,7 @@ export function vegaCommand(): Command {
         opts.indexConfig,
         opts.logicalViewDefinition,
         opts.apiDefinition,
-        opts.validation,
+        opts.apiValidation,
       ].some((value) => value !== undefined);
       if (!hasPatch) throw new InputError("provide at least one resource field to update");
       printJson(
@@ -1428,8 +1428,14 @@ export function vegaCommand(): Command {
                 ) as unknown as APIDefinition,
               }
             : {}),
-          ...(opts.validation !== undefined
-            ? { validation: parseJsonObject(opts.validation, "--validation", parsePreciseJSON) }
+          ...(opts.apiValidation !== undefined
+            ? {
+                validation: parseJsonObject(
+                  opts.apiValidation,
+                  "--api-validation",
+                  parsePreciseJSON,
+                ),
+              }
             : {}),
           expectedUpdateTime: opts.expectedUpdateTime,
         }),
@@ -1712,9 +1718,11 @@ export function vegaCommand(): Command {
   on the observed response status when Vega asks you to choose a path. The candidate only
   includes the response definition. Confirm it and the field mapping before create or update.
   Create with --category api --api-definition <json> --schema-definition <json>.
+  For new API fields, set name and original_name to the response key. Vega assigns
+  public names for _id and _score. Keep existing public names when updating the schema.
   API operations are read-only and require a compatible Professional backend.
   Create and definition/schema edits perform a real upstream validation call before save;
-  --validation supplies temporary filter_condition/paging and is never stored.
+  --api-validation supplies temporary filter_condition/paging and is never stored.
   Query using --paging null for an unpaged resource, or --paging '{}' to use resource
   defaults. Use --precise-numbers for lossless decimal filter input and response output.
   Destinations and credentials belong to saved Catalog/Resource definitions.
