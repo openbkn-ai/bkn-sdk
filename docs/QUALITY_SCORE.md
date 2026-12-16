@@ -53,6 +53,8 @@ Update this table as each signal changes (e.g. live-parity count as commands are
   send `logical_view_definition` and preserve existing definitions on unrelated updates.
   Creation sends `logical_type` and rejects a missing or null definition. Typed update tests check
   the exact request body for metadata edits to Tables, Datasets, composite views, and API Resources.
+- API preview tests reject the legacy `validation` draft key before sending a request,
+  including when the draft also supplies `api_validation`.
 
 - Object metric response tests preserve `is_approximate` on the overall result; resource aggregation options expose `allowApproximate` and map it to the wire field `allow_approximate`. Resource tests cover omission, explicit true/false, alias preservation, and omission of aggregation options from cursor continuations.
 

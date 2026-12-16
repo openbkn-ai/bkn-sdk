@@ -178,6 +178,22 @@ describe("API resource draft preview", () => {
     expect(JSON.parse(firstCall(fetchMock)[1].body as string)).toEqual(withoutSample);
   });
 
+  it.each([
+    { validation: { paging: { limit: 3 } }, api_validation: undefined },
+    { validation: null, api_validation: draft.api_validation },
+  ])("rejects a legacy validation key before sending %j", async (validationFields) => {
+    const fetchMock = mockFetch({
+      schema_definition: [],
+      entries: [],
+      api_preview: { status_code: 204, content_type: "", state: "provide_schema" },
+    });
+    const preview = resources(ctx).preview({ ...draft, ...validationFields });
+
+    await expect(preview).rejects.toBeInstanceOf(InputError);
+    await expect(preview).rejects.toThrow(/Rename validation to api_validation/);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
   it("returns alternative paths and forwards the selected root path unchanged", async () => {
     const ambiguous = {
       schema_definition: [],

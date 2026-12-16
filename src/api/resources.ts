@@ -760,6 +760,9 @@ export async function previewResource(
         "A new or replacement API operation requires api_definition.request with method and path",
       );
     }
+    if (Object.hasOwn(draft, "validation")) {
+      throw new InputError("Rename validation to api_validation in the API resource preview draft");
+    }
     if (draft.api_validation != null && !APIValidation.safeParse(draft.api_validation).success) {
       throw new InputError("api_validation accepts only filter_condition and single-page paging");
     }
