@@ -11,6 +11,7 @@ openbkn
   # auth & config
   auth      login | logout | status | whoami | list | use | switch | users | token | change-password | export | delete
   config    show | set
+  notification (notify)  list | summary | seen | read | unread | delete | restore | purge   # your in-app notifications
   call      (curl)  curl-style passthrough with auto-injected auth headers
 
   # knowledge networks
@@ -57,7 +58,7 @@ openbkn — operate the BKN platform from the CLI
 USAGE
   openbkn [global flags] <command> <subcommand> [flags]
 
-SIGN IN & SETTINGS   auth · config · appkey
+SIGN IN & SETTINGS   auth · config · appkey · notification (notify)
 DATA & KNOWLEDGE     bkn · vega · resource (res) · context (context-loader)
 MODELS               model
 TOOLS & SKILLS       skill · toolbox · tool

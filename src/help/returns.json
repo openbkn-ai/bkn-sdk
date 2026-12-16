@@ -35,6 +35,8 @@
     ],
     "appkey list": ["keys"],
     "appkey admin list": ["keys"],
+    "notification list": ["entries", "next_cursor", "total"],
+    "notification summary": ["unread_count", "unseen_count"],
     "bkn list": ["entries", "total_count"],
     "bkn get": [
       "branch",

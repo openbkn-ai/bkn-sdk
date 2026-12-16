@@ -104,6 +104,7 @@ const GROUP_ID_SOURCES: Array<[RegExp, string]> = [
   [/^api\b/, "openbkn api list --toolbox <box-id>"],
   [/^tool\b/, "openbkn tool list --toolbox <box-id>"],
   [/^appkey\b/, "openbkn appkey list"],
+  [/^notification\b/, "openbkn notification list"],
   [/^admin org\b/, "openbkn admin org list"],
   [/^auth\b/, "openbkn auth list"],
   [/^admin user\b/, "openbkn admin user list"],

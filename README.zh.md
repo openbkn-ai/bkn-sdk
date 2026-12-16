@@ -234,7 +234,7 @@ npm run build    # tsup → dist/（库 + openbkn bin）
 `skills/openbkn/` 是一个 Agent 技能（面向 Claude Code / [skills.sh](https://skills.sh)
 生态），让 AI 用自然语言驱动 `openbkn` CLI。它包含一份 `SKILL.md`（触发意图、
 `allowed-tools: Bash(openbkn *)`、命令组地图、示例与注意事项），`references/` 下
-按领域划分的速查表（auth、appkey、bkn、model、vega、resource、context、mcp、
+按领域划分的速查表（auth、appkey、notification、bkn、model、vega、resource、context、mcp、
 skill、toolbox、function、osdk、trace、admin、call），以及两篇操作指南
 （建知识网络、排障）。
 

@@ -35,6 +35,15 @@ export {
 // that left a knowledge network behind. Documented as part of what they throw,
 // so it has to be nameable from the package, not just inside it.
 export type { PartialKnMarked } from "./resources/bkn-create.js";
+export type {
+  ListNotificationsInput,
+  Notification,
+  NotificationAction,
+  NotificationFilter,
+  NotificationList,
+  NotificationSummary,
+  NotificationsUpdated,
+} from "./api/notifications.js";
 export {
   Decimal,
   parseBigIntJSON,
