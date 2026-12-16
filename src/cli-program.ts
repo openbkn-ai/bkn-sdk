@@ -19,6 +19,7 @@ import { evalCommand } from "./commands/eval.js";
 import { sandboxCommand } from "./commands/function.js";
 import { mcpCommand } from "./commands/mcp.js";
 import { modelCommand } from "./commands/model.js";
+import { notificationCommand } from "./commands/notification.js";
 import { platformCommand } from "./commands/platform.js";
 import { resourceCommand } from "./commands/resource.js";
 import { skillCommand } from "./commands/skill.js";
@@ -74,6 +75,7 @@ export function buildProgram(): Command {
   program.addCommand(configCommand());
   program.addCommand(platformCommand());
   program.addCommand(appkeyCommand());
+  program.addCommand(notificationCommand());
   program.addCommand(bknCommand());
   program.addCommand(evalCommand());
   program.addCommand(vegaCommand());

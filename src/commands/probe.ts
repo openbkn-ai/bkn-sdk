@@ -29,6 +29,7 @@ const SERVICE_PROBES: Array<{ service: string; path: string }> = [
   { service: "observability", path: "/api/observability/v1/logs?categories=audit.admin&limit=20" },
   { service: "mf-model-manager", path: "/api/mf-model-manager/v1/llm/list" },
   { service: "safe", path: "/api/safe/v1/me/api-keys" },
+  { service: "bkn-notify", path: "/api/notify/v1/me/notifications/summary" },
   { service: "agent-retrieval", path: "/api/agent-retrieval/v1/mcp/info" },
 ];
 
@@ -42,6 +43,7 @@ const COMMAND_SERVICE: Array<[RegExp, string]> = [
   [/^(skill|mcp|sandbox|toolbox|tool|function|api)\b/, "agent-operator-integration"],
   [/^model\b/, "mf-model-manager"],
   [/^(auth|appkey)\b/, "safe"],
+  [/^notification\b/, "bkn-notify"],
   [/^platform\b/, "safe"],
   [/^admin (llm|small-model)\b/, "mf-model-manager"],
   [/^admin audit\b/, "observability"],

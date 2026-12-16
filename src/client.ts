@@ -13,6 +13,7 @@ import { functions } from "./resources/functions.js";
 import { kn } from "./resources/knowledge-networks.js";
 import { mcp } from "./resources/mcp.js";
 import { models } from "./resources/models.js";
+import { notifications } from "./resources/notifications.js";
 import { platform } from "./resources/platform.js";
 import { resources } from "./resources/resources.js";
 import { skills } from "./resources/skills.js";
@@ -52,6 +53,8 @@ export interface BknClient {
   readonly trace: ReturnType<typeof trace>;
   readonly admin: ReturnType<typeof admin>;
   readonly appKeys: ReturnType<typeof appKeys>;
+  /** The signed-in user's own in-app notifications. */
+  readonly notifications: ReturnType<typeof notifications>;
   readonly vega: ReturnType<typeof vega>;
   readonly platform: ReturnType<typeof platform>;
   /** Raw API passthrough (the `call` escape hatch). */
@@ -113,6 +116,7 @@ export function clientForContext(ctx: RequestContext): BknClient {
     trace: trace(ctx),
     admin: admin(ctx),
     appKeys: appKeys(ctx),
+    notifications: notifications(ctx),
     vega: vega(ctx),
     platform: platform(ctx),
     call: (path, callOpts) => rawCall(ctx, path, callOpts),

@@ -9,6 +9,7 @@ description: >-
   导入导出、调用）、BKN Trace（第三方 Agent 受管
   Conversation / Interaction / Operation、拉取 spans、用符号
   规则 + LLM rubric 判定诊断一条 trace、scan、eval-set 构建、schema 校验）、
+  站内通知（我的通知列表、未读数、已读/删除/回收站）、
   以及运营面（`openbkn admin`：组织/用户/角色 CRUD、行过滤策略、审计、模型管理）与认证
   （token + OAuth 密码/浏览器）。
   当用户提到：知识网络 / 知识图谱 / 对象类 / 关系 / 行动 / 指标 metric /
@@ -18,7 +19,8 @@ description: >-
   sandbox / 沙箱 / 沙箱函数 / 生成函数代码 /
   trace / 证据链 / diagnose /
   eval-set / Vega / Catalog / 数据源 / 组织 / 用户 / 角色 / 审计 audit /
-  AppKey / api-key / bak_ 凭据 / 签发 key / 撤销 key / MCP Server / mcp /
+  AppKey / api-key / bak_ 凭据 / 签发 key / 撤销 key / 站内通知 / 通知 / notification /
+  未读 / 铃铛 / MCP Server / mcp /
   Cypher / 挂载能力 / capability attach / Context Loader / 检索 / vega sql /
   重试 / --no-retry 等意图时使用。
 allowed-tools: Bash(openbkn *), Bash(npx openbkn *)
@@ -83,6 +85,7 @@ openbkn auth status | whoami | token | list | use <url> | switch <url> <user> | 
 | `auth` | 认证 / 会话 / 多用户 | `login`（`--token` / `-u -p` / 浏览器 / `--device`，均走 device-code）、`status`/`whoami`/`token`/`list`/`use`/`switch`/`users`/`export`、`change-password` |
 | `config` | 平台 CLI 配置 | `config show` / `config set <key> <value>` |
 | `appkey` | 用户自助签发的 AppKey（`bak_` 长期凭据，仅 Context Loader 可用） | `list`、`create --name <s> [--expire-days <n> \| --expires-at <rfc3339> \| --never-expire]`（明文 `key` **只返回一次**）、`regenerate <id>`（轮换：同 id 出新 key，旧 key 立即失效）、`revoke <id>`、`admin list [--owner-id]`/`admin revoke <id>` |
+| `notification`（别名 `notify`） | 当前用户自己的站内通知（Studio 铃铛背后的列表，平台 0.3.0 起） | `list [--filter all\|unread\|trash] [--q] [--source] [--limit] [--cursor]`、`summary`（未看/未读数）、`seen <until-id>`、`read <ids...>`/`read --all [--until-id]`、`unread`/`delete`/`restore <ids...>`、`purge <ids...>`/`purge --all --yes`（永久删除）；写操作返回 `{updated}`，重复执行无害 |
 | `bkn` | 知识网络 + Schema + 查询 + 本地包 | `list`/`get`/`search`/`stats`/`export`、`object-type/relation-type list/get/create/update/delete`、`concept-group …`、**[专业版]** `action-type …`（list/get/create/update/delete/query/execute）、`object-metric …`、`capability list/attach/detach`、`action-log/action-schedule …`、`subgraph`、`relation-type-paths`、`resources`、`push <dir>`/`pull <kn> [dir]`、`validate <dir>`、`create-from-catalog <catalog> --name … --pk-map t:col` |
 | `resource` | Vega-backend 资源 | `list`/`get`/`find --name`/`query`/`delete` |
 | `vega` | Catalog + 资源 + 索引构建 + SQL | `catalog list/get/stats`、`catalog resources`、`resource create/update/delete/build`、`build-task list/get/start/stop/delete`、`connector-type list/get`、`index-capabilities`、`sql --query "<sql>"`（直连 MySQL/PG/OpenSearch，SQL 用 `{{resource-id}}` 占位） |
@@ -126,6 +129,7 @@ openbkn auth status | whoami | token | list | use <url> | switch <url> <user> | 
 |------|------|
 | 认证 / 会话 / 多用户 | [auth.md](references/auth.md) |
 | AppKey 签发 / 撤销（`bak_`） | [appkey.md](references/appkey.md) |
+| 站内通知（我的通知） | [notification.md](references/notification.md) |
 | 知识网络 + Schema + 查询 + 建网 | [bkn.md](references/bkn.md) |
 | 模型工厂 | [model.md](references/model.md) |
 | Vega Catalog + 索引构建 | [vega.md](references/vega.md) |
