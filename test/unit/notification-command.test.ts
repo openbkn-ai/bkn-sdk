@@ -96,11 +96,15 @@ describe("openbkn notification", () => {
 
   it("refuses an id that is not a positive integer, and more than 100 ids", async () => {
     await expect(run("notification", "delete", "12", "abc")).rejects.toThrow(/'abc'/);
-    await expect(run("notification", "seen", "0")).rejects.toThrow(/--until-id/);
+    await expect(run("notification", "seen", "0")).rejects.toThrow(/^<until-id> must/);
+    await expect(run("notification", "read", "--all", "--until-id", "x")).rejects.toThrow(
+      /^--until-id must/,
+    );
     const many = Array.from({ length: 101 }, (_, i) => String(i + 1));
     await expect(run("notification", "restore", ...many)).rejects.toThrow(/At most 100/);
     expect(n.delete).not.toHaveBeenCalled();
     expect(n.markSeen).not.toHaveBeenCalled();
+    expect(n.markAllRead).not.toHaveBeenCalled();
     expect(n.restore).not.toHaveBeenCalled();
   });
 
@@ -147,6 +151,25 @@ describe("openbkn notification", () => {
     expect(text).toContain("unread");
     expect(text).toContain("构建失败");
     expect(text).toMatch(/times/);
-    expect(text).toContain("1 of 5 shown; next page: --cursor nx");
+    expect(text).toContain("1 shown (total 5); next page: --cursor nx");
+  });
+
+  it("the last page of a search prints no footer", async () => {
+    n.list.mockResolvedValueOnce({
+      entries: [{ id: "2", fallback_title: "t", repeat_count: 1, read_at: "x" }],
+      total: 51,
+      next_cursor: null,
+    } as never);
+    const out: string[] = [];
+    vi.spyOn(process.stdout, "write").mockImplementation((s) => {
+      out.push(String(s));
+      return true;
+    });
+    await new Command("openbkn")
+      .exitOverride()
+      .option("--json")
+      .addCommand(notificationCommand())
+      .parseAsync(["node", "openbkn", "notification", "list", "--cursor", "c"]);
+    expect(out.join("")).not.toMatch(/shown|next page/);
   });
 });

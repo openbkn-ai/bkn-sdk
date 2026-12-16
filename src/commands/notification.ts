@@ -30,9 +30,10 @@ function idList(ids: string[]): string[] {
   return ids;
 }
 
-function untilId(value: string): string {
+/** `name` is how the caller gave it: `<until-id>` for `seen`, `--until-id` for `read --all`. */
+function untilId(value: string, name: string): string {
   if (!ID.test(value)) {
-    throw new InputError(`--until-id must be a notification id (got '${value}').`);
+    throw new InputError(`${name} must be a notification id (got '${value}').`);
   }
   return value;
 }
@@ -67,11 +68,12 @@ function printPage(page: NotificationList, out: OutputOptions): void {
     },
     out,
   );
-  const shown = page.entries.length;
-  if (shown > 0 && page.total > shown) {
-    process.stdout.write(`${shown} of ${page.total} shown`);
-    if (page.next_cursor) process.stdout.write(`; next page: --cursor ${page.next_cursor}`);
-    process.stdout.write("\n");
+  // Only a page with more after it gets a footer: a later page holds fewer
+  // than `total`, which "N of total" would misread as a short fetch.
+  if (page.entries.length > 0 && page.next_cursor) {
+    process.stdout.write(
+      `${page.entries.length} shown (total ${page.total}); next page: --cursor ${page.next_cursor}\n`,
+    );
   }
 }
 
@@ -119,7 +121,10 @@ export function notificationCommand(): Command {
     .command("seen <until-id>")
     .description("Mark every unseen notification up to an id as seen; they stay unread → {updated}")
     .action(async (until: string, _opts, c: Command) => {
-      printJson(await clientFrom(c).notifications.markSeen(untilId(until)), outputOptions(c));
+      printJson(
+        await clientFrom(c).notifications.markSeen(untilId(until, "<until-id>")),
+        outputOptions(c),
+      );
     });
 
   cmd
@@ -131,7 +136,7 @@ export function notificationCommand(): Command {
       const n = clientFrom(c).notifications;
       if (opts.all) {
         if (ids.length > 0) throw new InputError("Give ids or --all, not both.");
-        const until = opts.untilId === undefined ? undefined : untilId(opts.untilId);
+        const until = opts.untilId === undefined ? undefined : untilId(opts.untilId, "--until-id");
         printJson(await n.markAllRead(until), outputOptions(c));
         return;
       }
