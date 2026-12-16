@@ -27,7 +27,7 @@ afterEach(() => {
 describe("API Resource CLI", () => {
   it("prints the observed API response candidate and guidance for an ambiguous draft", async () => {
     const draft =
-      '{"catalog_id":"c1","category":"api","api_effect_type":"read","api_definition":{"request":{"method":"GET","path":"/records"},"variables":{"minimum":{"value":1234567890.123456789012345678}}}}';
+      '{"catalog_id":"c1","category":"api","api_effect_type":"read","api_definition":{"request":{"method":"GET","path":"/records"},"variables":{"minimum":{"value":1234567890.123456789012345678}}},"api_validation":{"filter_condition":{"operation":"eq","field":"id","value":9007199254740993}}}';
     const sample = {
       schema_definition: [],
       entries: [],
@@ -67,14 +67,14 @@ describe("API Resource CLI", () => {
     expect(JSON.parse(output.mock.calls.map(([chunk]) => String(chunk)).join(""))).toEqual(sample);
   });
 
-  it("accepts a null API definition and validation when previewing a saved resource", async () => {
+  it("accepts a null API definition and api_validation when previewing a saved resource", async () => {
     const draft = {
       catalog_id: "c1",
       id: "r1",
       category: "api",
       api_effect_type: "read",
       api_definition: null,
-      validation: null,
+      api_validation: null,
     };
     const sample = {
       schema_definition: [],
@@ -90,7 +90,7 @@ describe("API Resource CLI", () => {
     expect(JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body))).toEqual(draft);
   });
 
-  it("creates a read-only API and preserves numeric definition and schema metadata", async () => {
+  it("creates a read-only API with literal response keys and precise numeric schema metadata", async () => {
     const fetchMock = vi.fn(
       async (_url: unknown, _init?: RequestInit) => new Response('{"id":"r1"}'),
     );
@@ -108,9 +108,9 @@ describe("API Resource CLI", () => {
         "--api-definition",
         '{"request":{"method":"GET","path":"/records"},"response":{"content_type":"application/json","statuses":{"200":{"description":"Rows","schema":{"type":"array"},"result_rows":""}}},"success_rule":{"http_status":[200]}}',
         "--schema-definition",
-        '[{"name":"amount","type":"decimal","filterable":true,"attributes":{"precision":18,"scale":2,"display_sample":1234567890123456.78}}]',
-        "--validation",
-        '{"filter_condition":{"operation":"eq","field":"amount","value":1234567890123456.78}}',
+        '[{"name":"metrics.amount","original_name":"metrics.amount","type":"decimal","filterable":true,"attributes":{"precision":18,"scale":2,"display_sample":1234567890123456.78}},{"name":"_id","original_name":"_id","type":"string","filterable":false}]',
+        "--api-validation",
+        '{"filter_condition":{"operation":"eq","field":"metrics.amount","value":1234567890123456.78}}',
       ],
       { from: "user" },
     );
@@ -118,6 +118,56 @@ describe("API Resource CLI", () => {
     expect(body).toContain('"display_sample":1234567890123456.78');
     expect(body).toContain('"value":1234567890123456.78');
     expect(body).toContain('"api_effect_type":"read"');
+    expect(JSON.parse(body).api_validation.filter_condition).toMatchObject({
+      field: "metrics.amount",
+    });
+    expect(JSON.parse(body).schema_definition).toMatchObject([
+      { name: "metrics.amount", original_name: "metrics.amount" },
+      { name: "_id", original_name: "_id" },
+    ]);
+    expect(JSON.parse(body)).not.toHaveProperty("validation");
+  });
+
+  it("updates an API definition with precise input from --api-validation", async () => {
+    const current = {
+      id: "r1",
+      catalog_id: "c1",
+      name: "records",
+      category: "api",
+      status: "active",
+      enabled: true,
+      source_identifier: "r1",
+      creator: { id: "u", type: "user" },
+      updater: { id: "u", type: "user" },
+      create_time: 1,
+      update_time: 2,
+      api_effect_type: "read",
+    };
+    const fetchMock = vi.fn(async (_url: unknown, init?: RequestInit) =>
+      init?.method === "PUT"
+        ? new Response(null, { status: 204 })
+        : Response.json({ entries: [current] }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    await cli().parseAsync(
+      [
+        ...base,
+        "update",
+        "r1",
+        "--api-definition",
+        '{"request":{"method":"GET","path":"/updated-records"},"response":{"content_type":"application/json","statuses":{"200":{"description":"Rows","schema":{"type":"array"},"result_rows":""}}},"success_rule":{"http_status":[200]}}',
+        "--api-validation",
+        '{"filter_condition":{"operation":"eq","field":"id","value":9007199254740993},"paging":{"limit":3}}',
+      ],
+      { from: "user" },
+    );
+
+    const body = String(fetchMock.mock.calls[1]?.[1]?.body);
+    expect(fetchMock.mock.calls[1]?.[1]?.method).toBe("PUT");
+    expect(body).toContain('"value":9007199254740993');
+    expect(JSON.parse(body).api_validation.paging).toEqual({ limit: 3 });
+    expect(JSON.parse(body)).not.toHaveProperty("validation");
   });
 
   it("queries through the existing route with exact filter values and no implicit paging", async () => {

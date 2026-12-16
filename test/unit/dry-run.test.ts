@@ -152,7 +152,7 @@ describe("--dry-run preview", () => {
     const req = preview({
       method: "POST",
       url: "https://x/resources",
-      body: '{"api_definition":{"variables":{"secret":{"value":"example-private","sensitive":true},"public":{"value":1234567890123456.78,"sensitive":false}}},"validation":{"filter_condition":{"value":9007199254740993}}}',
+      body: '{"api_definition":{"variables":{"secret":{"value":"example-private","sensitive":true},"public":{"value":1234567890123456.78,"sensitive":false}}},"api_validation":{"filter_condition":{"value":9007199254740993}}}',
     });
     const wire = stringifyBigIntJSON(req);
     expect(wire).not.toContain("example-private");

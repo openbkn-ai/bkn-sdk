@@ -293,7 +293,7 @@ describe("vega resource discovery commands", () => {
 });
 
 describe("vega resource writes", () => {
-  it("does not resend the table schema for a description-only CLI update", async () => {
+  it("omits the saved Table schema and stale index keys in a description-only CLI update", async () => {
     const current = {
       id: "r-1",
       catalog_id: "c-1",
@@ -306,13 +306,20 @@ describe("vega resource writes", () => {
       create_time: 1,
       updater: { id: "u-1", type: "user" },
       update_time: 2,
-      schema_definition: [{ name: "payload", type: "binary", filterable: true }],
+      schema_definition: [
+        { name: "order_id", original_name: "id", type: "integer", filterable: true },
+        { name: "payload", type: "binary", filterable: true },
+      ],
+      index_config: { primary_key_fields: ["id"] },
     };
     const fetchMock = vi.fn(async (_input: string, init?: RequestInit) => {
       if (init?.method !== "PUT")
         return new Response(JSON.stringify({ entries: [current] }), { status: 200 });
-      return JSON.parse(init.body as string).schema_definition
-        ? new Response(JSON.stringify({ error_code: "unsupported_schema" }), { status: 400 })
+      const body = JSON.parse(init.body as string);
+      return body.schema_definition || body.index_config
+        ? new Response(JSON.stringify({ error_code: "unexpected_schema_or_index" }), {
+            status: 400,
+          })
         : new Response(null, { status: 204 });
     });
     vi.stubGlobal("fetch", fetchMock);
@@ -323,13 +330,15 @@ describe("vega resource writes", () => {
     expect(fetchMock).toHaveBeenCalledTimes(2);
     const body = JSON.parse(fetchMock.mock.calls[1]?.[1]?.body as string);
     expect(body).not.toHaveProperty("schema_definition");
+    expect(body).not.toHaveProperty("index_config");
     expect(body.description).toBe("changed");
     expect(current.schema_definition[0]?.filterable).toBe(true);
   });
 
   it.each(["dataset", "logical_view"])(
-    "rejects a legacy %s CLI update before PUT",
+    "applies the %s schema requirement to a description-only CLI update",
     async (category) => {
+      const field = category === "dataset" ? "_legacy" : "title";
       const current = {
         id: "r-1",
         catalog_id: "c-1",
@@ -342,18 +351,26 @@ describe("vega resource writes", () => {
         create_time: 1,
         updater: { id: "u-1", type: "user" },
         update_time: 2,
-        schema_definition: [{ name: "title", original_name: "title", type: "string" }],
+        schema_definition: [{ name: field, original_name: field, type: "string" }],
         ...(category === "logical_view"
           ? { logical_type: "derived", logical_view_definition: { source_resource_id: "source-1" } }
           : {}),
       };
       const fetchMock = mockFetch({ entries: [current] });
       suppressOutput();
-      const error = await cli()
-        .parseAsync([...cliBase, "resource", "update", "r-1", "--description", "changed"], {
-          from: "user",
-        })
-        .catch((error: unknown) => error);
+      const update = cli().parseAsync(
+        [...cliBase, "resource", "update", "r-1", "--description", "changed"],
+        { from: "user" },
+      );
+      if (category === "dataset") {
+        await update;
+        expect(fetchMock).toHaveBeenCalledTimes(2);
+        const body = JSON.parse(fetchMock.mock.calls[1]?.[1]?.body as string);
+        expect(body).not.toHaveProperty("schema_definition");
+        expect(body.description).toBe("changed");
+        return;
+      }
+      const error = await update.catch((error: unknown) => error);
       expect(error).toBeInstanceOf(InputError);
       expect(error).toHaveProperty("message", expect.stringContaining("schemaDefinition"));
       expect(error).toHaveProperty(
@@ -676,7 +693,17 @@ describe("vega resource writes", () => {
     await cli().parseAsync([...args, "update", "view", ...writeOptions], { from: "user" });
     const request = update.mock.calls[1]?.[1];
     expect(request?.method).toBe("PUT");
-    expectCompositeBody(request?.body);
+    const wire = String(request?.body);
+    expect(wire.split(`"value":${value}`)).toHaveLength(3);
+    expect(JSON.parse(wire)).toEqual({
+      id: "view",
+      name: "Orders",
+      tags: [],
+      description: "",
+      schema_definition: schema,
+      logical_view_definition: JSON.parse(definitionJson),
+      expected_update_time: 7,
+    });
   });
 
   it.each([
@@ -952,7 +979,7 @@ describe("vega resource writes", () => {
     expect(fetchMock).toHaveBeenCalledTimes(2);
     const body = JSON.parse(fetchMock.mock.calls[1]?.[1]?.body as string);
     expect(body.logical_view_definition).toEqual({ source_resource_id: "source-2" });
-    expect(body.logical_type).toBe("derived");
+    expect(body).not.toHaveProperty("logical_type");
     expect(body.expected_update_time).toBe(2);
     expect(body).not.toHaveProperty("logic_definition");
     expect(body).not.toHaveProperty("logic_type");

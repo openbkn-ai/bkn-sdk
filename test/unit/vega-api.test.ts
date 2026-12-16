@@ -75,7 +75,7 @@ describe("API consumers", () => {
       category: "api",
       apiEffectType: "read",
       apiDefinition,
-      schemaDefinition: [{ name: "id", type: "string", filterable: true }],
+      schemaDefinition: [{ name: "id", original_name: "id", type: "string", filterable: true }],
     });
     const catalogBody = JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body));
     const resourceBody = JSON.parse(String(fetchMock.mock.calls[1]?.[1]?.body));
@@ -103,6 +103,7 @@ describe("API consumers", () => {
       schemaDefinition: [
         {
           name: "amount",
+          original_name: "amount",
           type: "decimal",
           filterable: true,
           attributes: {
@@ -124,7 +125,9 @@ describe("API consumers", () => {
     const body = String(fetchMock.mock.calls[0]?.[1]?.body);
     expect(body).toContain('"display_sample":1234567890123456.78');
     expect(body).toContain('"api_effect_type":"read"');
-    expect(JSON.parse(body).validation.paging).toEqual({ limit: 3 });
+    expect(body).toContain('"value":1234567890123456.78');
+    expect(JSON.parse(body).api_validation.paging).toEqual({ limit: 3 });
+    expect(JSON.parse(body)).not.toHaveProperty("validation");
   });
 
   it("omits API pagination and preserves fractional response numbers explicitly", async () => {
@@ -153,9 +156,13 @@ describe("API consumers", () => {
     vi.stubGlobal("fetch", fetchMock);
     await updateResource(ctx, "r1", { name: "renamed" });
     const body = JSON.parse(String(fetchMock.mock.calls[1]?.[1]?.body));
-    expect(body.api_effect_type).toBe("read");
-    expect(body).not.toHaveProperty("api_definition");
-    expect(body).not.toHaveProperty("schema_definition");
+    expect(body).toEqual({
+      id: "r1",
+      name: "renamed",
+      tags: [],
+      description: "",
+      expected_update_time: 2,
+    });
   });
 
   it("preserves complete API definitions and unknown schema metadata through read and replacement", async () => {
@@ -165,6 +172,7 @@ describe("API consumers", () => {
       schema_definition: [
         {
           name: "amount",
+          original_name: "billing.amount",
           type: "decimal",
           filterable: true,
           attributes: { precision: 18, scale: 2 },
@@ -185,10 +193,15 @@ describe("API consumers", () => {
       schemaDefinition: resource.schema_definition as NonNullable<
         Parameters<typeof updateResource>[2]["schemaDefinition"]
       >,
+      validation: { paging: { offset: 1, limit: 3 } },
     });
     const wire = String(fetchMock.mock.calls[2]?.[1]?.body);
     expect(wire).toContain('"external_metadata":{"amount":1234567890123456.78,"label":"raw"}');
+    expect(JSON.parse(wire).schema_definition).toMatchObject([
+      { name: "amount", original_name: "billing.amount" },
+    ]);
     expect(JSON.parse(wire).api_definition.response.statuses["200"].result_rows).toBe("");
+    expect(JSON.parse(wire).api_validation).toEqual({ paging: { offset: 1, limit: 3 } });
     expect(JSON.parse(wire)).not.toHaveProperty("validation");
   });
 
@@ -225,7 +238,7 @@ describe("API consumers", () => {
   });
 
   it.each(["dataset", "logical_view"])(
-    "keeps fixed Resource numbers compatible and copies exact definitions on a %s update",
+    "keeps exact schema numbers on a %s update",
     async (category) => {
       const saved = {
         ...current,
@@ -261,11 +274,14 @@ describe("API consumers", () => {
       );
       vi.stubGlobal("fetch", fetchMock);
 
-      await updateResource(ctx, "r1", { name: "renamed" });
+      await updateResource(ctx, "r1", {
+        name: "renamed",
+        ...(category === "dataset" ? { schemaDefinition: saved.schema_definition } : {}),
+      });
 
       expect(fetchMock.mock.calls.map(([, init]) => init?.method ?? "GET")).toEqual(["GET", "PUT"]);
       const wire = String(fetchMock.mock.calls[1]?.[1]?.body);
-      expect(wire).toContain('"default_keyword_ignore_above":256}');
+      expect(JSON.parse(wire)).not.toHaveProperty("index_config");
       expect(wire).toContain('"sample":1234567890123456.78');
       if (category === "logical_view") expect(wire).toContain('"value":9007199254740993.125');
     },

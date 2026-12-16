@@ -411,13 +411,36 @@ function resourceWriteTimeout(
   current?: ResourceLike,
 ): number | undefined {
   if (!body || typeof body !== "object") return undefined;
-  const { category, logical_type, api_definition, schema_definition } = body as ResourceLike;
+  const submitted = body as ResourceLike;
+  const { category, logical_type } = current ?? submitted;
+  const { api_definition, schema_definition, logical_view_definition } = submitted;
+  if (method === "PUT" && !current) {
+    if (api_definition != null) return RESOURCE_PREVIEW_TIMEOUT_MS;
+    if (logical_view_definition != null) {
+      if (
+        typeof logical_view_definition === "object" &&
+        "query_format" in logical_view_definition
+      ) {
+        return PREVIEWED_VIEW_SAVE_TIMEOUT_MS;
+      }
+      return DerivedLogicalViewDefinition.safeParse(logical_view_definition).success
+        ? undefined
+        : PREVIEWED_VIEW_SAVE_TIMEOUT_MS;
+    }
+    // A raw schema-only update can require an API probe when the saved category is unknown.
+    if (category == null && schema_definition != null) return RESOURCE_PREVIEW_TIMEOUT_MS;
+  }
   if (category === "api") {
     // A replacement can trigger validation even when the saved response redacts its credentials.
     if (method === "POST" || api_definition != null) return RESOURCE_PREVIEW_TIMEOUT_MS;
+    // Saving a schema with legacy reserved names triggers server-side renaming and validation.
     if (
       schema_definition != null &&
       (!current ||
+        schema_definition.some(
+          ({ name, original_name }) =>
+            name === original_name && (name === "_id" || name === "_score"),
+        ) ||
         apiResourceMapping(current.schema_definition) !== apiResourceMapping(schema_definition))
     ) {
       return RESOURCE_PREVIEW_TIMEOUT_MS;
@@ -587,7 +610,7 @@ export type PreviewAPIResourceRequest = ResourcePreviewDraft & {
   category: "api";
   api_effect_type: "read";
   schema_definition?: ResourceProperty[] | null;
-  validation?: APIValidationInput | null;
+  api_validation?: APIValidationInput | null;
 } & (
     | { api_definition: APIPreviewDefinition }
     /** Omit the definition or pass null on edit to use the saved operation. */
@@ -737,8 +760,8 @@ export async function previewResource(
         "A new or replacement API operation requires api_definition.request with method and path",
       );
     }
-    if (draft.validation != null && !APIValidation.safeParse(draft.validation).success) {
-      throw new InputError("validation accepts only filter_condition and single-page paging");
+    if (draft.api_validation != null && !APIValidation.safeParse(draft.api_validation).success) {
+      throw new InputError("api_validation accepts only filter_condition and single-page paging");
     }
   } else if (
     draft.category !== "logical_view" ||
@@ -950,7 +973,7 @@ export async function createResource(
       ? {
           api_effect_type: req.apiEffectType,
           api_definition: req.apiDefinition,
-          ...(req.validation !== undefined ? { validation: req.validation } : {}),
+          ...(req.validation !== undefined ? { api_validation: req.validation } : {}),
         }
       : {}),
   });
@@ -1045,11 +1068,8 @@ function resourceUpdateBody(
         : parseSQLQueryViewDefinition(definition);
     schemaDefinition = parsePreviewedViewSchema(schemaDefinition);
   }
-  if (
-    schemaDefinition === undefined &&
-    (current.category === "dataset" || (current.category === "logical_view" && !previewedView))
-  ) {
-    // These categories require a complete schema even for metadata-only PUTs.
+  if (schemaDefinition === undefined && current.category === "logical_view" && !previewedView) {
+    // Derived views require a complete schema even for metadata-only PUTs.
     // Never invent flags when an older backend has not returned them.
     if (
       !current.schema_definition?.length ||
@@ -1064,20 +1084,15 @@ function resourceUpdateBody(
   const body: Record<string, unknown> = {
     id,
     name: patch.name ?? current.name,
-    catalog_id: current.catalog_id,
     tags: patch.tags ?? current.tags ?? [],
     description: patch.description ?? current.description ?? "",
-    category: current.category,
-    enabled: current.enabled,
     schema_definition: withoutReadOnlyFeatureConfig(schemaDefinition),
-    index_config: patch.indexConfig === undefined ? current.index_config : patch.indexConfig,
-    logical_view_definition: definition,
-    ...(current.category === "logical_view" ? { logical_type: current.logical_type } : {}),
+    index_config: patch.indexConfig,
+    ...(current.category === "logical_view" ? { logical_view_definition: definition } : {}),
     ...(current.category === "api"
       ? {
-          api_effect_type: current.api_effect_type,
           ...(patch.apiDefinition !== undefined ? { api_definition: patch.apiDefinition } : {}),
-          ...(patch.validation !== undefined ? { validation: patch.validation } : {}),
+          ...(patch.validation !== undefined ? { api_validation: patch.validation } : {}),
         }
       : {}),
   };
