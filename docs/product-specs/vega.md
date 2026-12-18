@@ -45,6 +45,12 @@ Building a resource's index is a **BuildTask** — `POST /build-tasks` with a
 `resource update` saves it, while `resource build` only creates a task that
 snapshots the already-saved configuration.
 
+Table Resources support full, incremental, and key-scoped builds. Read-only API
+Resources, query views, and composite views support full builds. Before building
+one of these, save one or more public fields in `index_config.primary_key_fields`.
+Set any field index features in `schema_definition[].features`. An API build
+uses only saved parameter settings. Derived views use the source Resource's index.
+
 `CreateBuildTaskRequest`:
 
 | Field | Required | CLI flag | Meaning |
@@ -67,7 +73,7 @@ CLI:
 
 - `openbkn vega resource update <resource-id> --schema-definition '<json>' --index-config '<json>'` — replace Resource schema/features and index configuration through the canonical Resource update API. Keyword defaults use `index_config.default_keyword_ignore_above` (1–8191, default 256).
 - For metadata-only Table and Dataset updates, supply only the metadata changes. The SDK and CLI leave the saved schema and index configuration on the server.
-- `openbkn vega resource build <resource-id> [--execute-type incremental|full] [--wait] [--timeout <s>]` — create a batch BuildTask without changing Resource configuration. BuildTask accepts table Resources only.
+- `openbkn vega resource build <resource-id> [--execute-type incremental|full] [--wait] [--timeout <s>]` — create a batch BuildTask without changing Resource configuration. Omit `--execute-type` or use `--execute-type full` for API Resources, query views, and composite views.
 - `openbkn vega resource build <resource-id> --execute-type keys --keys '[{"tenant_id":"warehouse","order_id":42}]'` — reconcile specific keys with the source. Add `--wait` to wait for the task.
 - `openbkn vega build-task get <task-id> [--wait] [--timeout <s>]` — read task progress and, for a key task, the stored `keys`. With `--json`, large integer keys print as exact JSON number literals. A document is counted only after all required index processing, including vectorization, succeeds.
 - `--wait` on either build or get reports progress on stderr and exits non-zero when the task fails, stops, or the wait times out. `--timeout 0` waits without a polling deadline; status requests retain their HTTP timeout. A timed-out task keeps running on the server.
@@ -99,6 +105,10 @@ determines what is indexed; the BuildTask uses its snapshot.
 - Filter operators `like` and `not_like` use full SQL LIKE patterns: `%` matches any string, `_` matches one character, and a backslash escapes the following character. `abc` matches exactly `abc`; substring matching requires `%abc%`. A trailing unpaired backslash is invalid. SDK and CLI preserve the pattern unchanged and leave validation to Vega.
 - Vega rejects an empty string (`""`) as the query value of `like`, `not_like`, `regex`, `prefix`, `not_prefix`, `match`, `match_phrase`, and `multi_match`. This is a structured-filter input constraint: whitespace-only strings and nonempty patterns such as `%` or `.*` are not empty and are not trimmed. Equality, inequality, and set membership may still query empty strings; `contain`/`not_contain` array members are unchanged. SDK and CLI forward all values unchanged and propagate Vega's HTTP 400 validation error instead of dropping or rewriting a condition. Existing saved empty search conditions must be edited explicitly; the clients do not migrate them.
 - `resource.update` strips the server-written `config.dimension` from vector features before the PUT.
+- For Query View and Composite View updates, omitting a field's `features` preserves
+  its saved features when the public name and type match. An explicit array replaces
+  the feature list. Use an empty array to clear custom features and let Vega apply
+  the required defaults.
 - Preserve the public `name` of each existing field when updating a non-view Resource schema. Logical views define output names through their view definitions.
 - Resource fields expose `filterable` independently of projection and index features. Detail reads preserve Vega's effective boolean, including explicit `false`, without computing another type default in the SDK. Create requests other than query and composite views may omit it; updates that provide `schemaDefinition` require every field to declare a boolean `filterable` (`ResourcePropertyUpdate`). CLI `--schema-definition` enforces the same requirement. On unrelated updates, Table, Dataset, and other categories accepting an omitted Schema leave the saved Schema on the server. Field-mapped LogicalView updates require a complete Schema, so they preserve the read Schema only when every field includes a boolean flag. If an older response omits any flag or the required Schema, the SDK throws an `InputError` after GET and before PUT, asking for a complete explicit `schemaDefinition` or a compatible backend. An explicit complete `schemaDefinition` remains usable over an incomplete older read response. The SDK and CLI validate the flag shape and forward boolean enable requests unchanged. Backend connector and LIM capability errors are returned through the existing HTTP error mechanism.
 - `vega.getIndexCapabilities` calls the published `GET /index-capabilities` endpoint and returns `{ fulltext_analyzers: [{ id }], checked_at }`.
@@ -141,7 +151,7 @@ determines what is indexed; the BuildTask uses its snapshot.
   `index_config.primary_key_fields`, falling back to legacy key flags and then
   row sampling. It pages `/resources` by offset until `total_count`, since that
   endpoint documents no `-1`.
-- Streaming BuildTasks are not currently supported. A failed batch task resumes by default; use `--reset` only when a full task must rebuild from the beginning.
+- Streaming BuildTasks are not currently supported. A failed Table batch task resumes by default. Use `build-task start <task-id> --reset` to restart a full Table build from the beginning. API, query view, and composite view full builds restart from the beginning on retry.
 - A deletion preflight is advisory. A later real deletion can still return a
   conflict if task or resource state changes between the two requests.
 - `openbkn --json` emits native BIGINT values as unquoted JSON number literals.

@@ -170,6 +170,24 @@ const ResourceAccountInfo = z
 const nullAsAbsent = <T extends z.ZodTypeAny>(schema: T) =>
   schema.nullish().transform((v) => v ?? undefined);
 
+const ResourcePropertyFeatures: z.ZodType<PropertyFeature[] | undefined, z.ZodTypeDef, unknown> =
+  nullAsAbsent(
+    z.array(
+      z
+        .object({
+          name: z.string().optional(),
+          display_name: z.string().optional(),
+          feature_type: z.string(),
+          description: z.string().optional(),
+          ref_property: z.string().optional(),
+          is_default: z.boolean().optional(),
+          is_native: z.boolean().optional(),
+          config: nullAsAbsent(z.record(z.unknown())),
+        })
+        .passthrough(),
+    ),
+  );
+
 // The third parameter is the *input* type: what arrives on the wire, which is
 // not what parsing yields. Leaving it pinned to `ResourceProperty` asserts the
 // two are the same — the assumption this whole block exists to correct.
@@ -185,22 +203,7 @@ const ResourcePropertySchema: z.ZodType<ResourceProperty, z.ZodTypeDef, unknown>
     original_name: z.string().optional(),
     original_type: z.string().optional(),
     original_description: z.string().optional(),
-    features: nullAsAbsent(
-      z.array(
-        z
-          .object({
-            name: z.string().optional(),
-            display_name: z.string().optional(),
-            feature_type: z.string(),
-            description: z.string().optional(),
-            ref_property: z.string().optional(),
-            is_default: z.boolean().optional(),
-            is_native: z.boolean().optional(),
-            config: nullAsAbsent(z.record(z.unknown())),
-          })
-          .passthrough(),
-      ),
-    ),
+    features: ResourcePropertyFeatures,
     attributes: nullAsAbsent(z.record(z.unknown())),
   })
   .passthrough();
@@ -631,6 +634,7 @@ const LogicalViewOutputProperty = z.object({
   filterable: z.boolean(),
   display_name: z.string().optional(),
   description: z.string().optional(),
+  features: ResourcePropertyFeatures,
 });
 export type LogicalViewOutputProperty = z.infer<typeof LogicalViewOutputProperty>;
 export type SQLQueryViewProperty = LogicalViewOutputProperty;
@@ -642,7 +646,7 @@ export function parsePreviewedViewSchema(schema: unknown): LogicalViewOutputProp
   const parsed = PreviewedViewSchema.safeParse(schema);
   if (!parsed.success) {
     throw new InputError(
-      "Query and composite views require a non-empty schemaDefinition from preview with name, type, and boolean filterable for each field",
+      "Query and composite views require a non-empty schemaDefinition from preview with name, type, boolean filterable, and valid optional features for each field",
     );
   }
   return parsed.data;
@@ -919,7 +923,9 @@ export async function createResource(
         req.logicalType === "composite"
           ? parseCompositeViewDefinition(req.logicalViewDefinition)
           : parseSQLQueryViewDefinition(req.logicalViewDefinition);
-      schemaDefinition = parsePreviewedViewSchema(req.schemaDefinition);
+      schemaDefinition = withoutReadOnlyFeatureConfig(
+        parsePreviewedViewSchema(req.schemaDefinition),
+      );
     } else {
       if (
         !req.logicalViewDefinition ||
@@ -1069,7 +1075,14 @@ function resourceUpdateBody(
       current.logical_type === "composite"
         ? parseCompositeViewDefinition(definition)
         : parseSQLQueryViewDefinition(definition);
-    schemaDefinition = parsePreviewedViewSchema(schemaDefinition);
+    const savedFields = new Map(current.schema_definition?.map((field) => [field.name, field]));
+    schemaDefinition = parsePreviewedViewSchema(schemaDefinition).map((field) => {
+      const saved = savedFields.get(field.name);
+      if (field.features === undefined && saved?.type === field.type) {
+        return { ...field, features: saved.features };
+      }
+      return field;
+    });
   }
   if (schemaDefinition === undefined && current.category === "logical_view" && !previewedView) {
     // Derived views require a complete schema even for metadata-only PUTs.
