@@ -36,6 +36,19 @@ describe("public Object Metric V1 authoring", () => {
     expect(validate(broken)).toBe(false);
   });
 
+  it("leaves deployment-specific registry values to the remote validator", () => {
+    const definition = getObjectMetricExample("atomic");
+    expect(definition.specification.kind).toBe("atomic");
+    const futureDefinition = {
+      ...definition,
+      specification: {
+        kind: "atomic",
+        measure: { aggregation: "new_registered_aggregation" },
+      },
+    };
+    expect(validate(futureDefinition), JSON.stringify(validate.errors)).toBe(true);
+  });
+
   it("prints schema and example without contacting a deployment", async () => {
     const fetch = vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("unexpected fetch"));
     const stdout = vi.spyOn(process.stdout, "write").mockImplementation(() => true);

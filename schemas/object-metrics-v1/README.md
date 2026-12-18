@@ -1,10 +1,7 @@
 # Object Metric V1 authoring
 
-The definition schema describes the complete canonical request for an atomic,
-derived or composite metric. It is included in the npm package and has no
-authentication or edition dependency. Function arity, property existence, type
-compatibility, dependency status, authorization and other semantic rules are
-validated by the deployed backend.
+The definition schema describes the public request shape for atomic, derived and composite metrics. It is included in the npm package and has no
+authentication or edition dependency. Registry values are supplied by the deployed capabilities endpoint. The platform validates metric semantics and access rights.
 
 ## Discover the contract
 
@@ -77,6 +74,3 @@ offline schema describes input shape; the validate and preview endpoints also
 check ontology and semantic compatibility. The schema is freely available;
 runtime authoring and queries require a Professional or higher platform and
 appropriate permissions.
-
-Maintainers can check the shipped examples against the EE backend strict decoder and definition validator with
-`node scripts/check-object-metric-backend.mjs <openbkn-ee-checkout>`.
