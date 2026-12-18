@@ -459,11 +459,21 @@ describe("Custom SQL logical views", () => {
 
   it("creates views with the previewed schema in order and drops read-only property details", async () => {
     expectTypeOf<ResourcePreview["schema_definition"][number]>().toExtend<SQLQueryViewProperty>();
+    expectTypeOf<SQLQueryViewProperty["features"]>().toEqualTypeOf<ResourceProperty["features"]>();
+    const vector = { feature_type: "vector", config: { embedding_model: "m-1" } };
+    const schemaWithFeatures = [
+      schemaDefinition[0]!,
+      { ...schemaDefinition[1]!, features: [vector] },
+    ];
     mockFetch({
-      schema_definition: schemaDefinition.map((property) => ({
-        ...property,
-        original_name: "read-only name",
-      })),
+      schema_definition: [
+        { ...schemaDefinition[0]!, features: null, original_name: "read-only name" },
+        {
+          ...schemaDefinition[1]!,
+          features: [{ ...vector, config: { ...vector.config, dimension: 768 } }],
+          original_name: "read-only name",
+        },
+      ],
       entries: [],
     });
     const preview = await resources(ctx).preview({
@@ -485,7 +495,7 @@ describe("Custom SQL logical views", () => {
       name: "regions",
       catalog_id: "c-1",
       logical_view_definition: definition,
-      schema_definition: schemaDefinition,
+      schema_definition: schemaWithFeatures,
     });
   });
 
@@ -637,6 +647,53 @@ describe("Custom SQL logical views", () => {
     expect(body.expected_update_time).toBe(2);
     expect(body.schema_definition).toEqual(patch.schemaDefinition);
     expect(body).not.toHaveProperty("source_resources");
+  });
+
+  it("keeps saved features only for matching previewed fields that omit them", async () => {
+    const region = schemaDefinition[1]!;
+    const vector = { feature_type: "vector", config: { embedding_model: "m-1" } };
+    const previousDefinition = { ...definition, query: "SELECT status, region FROM {{orders}}" };
+    const current = resourceFixture({
+      category: "logical_view",
+      logical_type: "query",
+      logical_view_definition: previousDefinition,
+      schema_definition: [
+        { ...region, features: [{ ...vector, config: { ...vector.config, dimension: 768 } }] },
+        {
+          name: "status",
+          type: "string",
+          filterable: true,
+          features: [{ feature_type: "keyword", config: { ignore_above: 512 } }],
+        },
+      ],
+    });
+    const nextDefinition = {
+      ...definition,
+      query: "SELECT status_code AS status, region FROM {{orders}}",
+    };
+    const previewed = [{ name: "status", type: "integer", filterable: true }, region];
+    mockFetch({
+      schema_definition: previewed.map((field) => ({ ...field, features: null })),
+      entries: [],
+    });
+    const sdk = resources(ctx);
+    const preview = await sdk.preview({
+      id: "r-1",
+      catalog_id: "c-1",
+      category: "logical_view",
+      logical_type: "query",
+      logical_view_definition: nextDefinition,
+    });
+    const fetchMock = mockFetch({ entries: [current] });
+    await sdk.update("r-1", {
+      logicalViewDefinition: nextDefinition,
+      schemaDefinition: preview.schema_definition,
+    });
+    const [, put] = vi.mocked(fetchMock).mock.calls;
+    expect(JSON.parse(put?.[1]?.body as string).schema_definition).toEqual([
+      previewed[0],
+      { ...region, features: [vector] },
+    ]);
   });
 
   it("requires explicit schema confirmation on update rather than reusing the read schema", async () => {
@@ -959,12 +1016,20 @@ describe("composite logical views", () => {
     });
   });
 
-  it("keeps the saved composite definition and version for field metadata edits", async () => {
+  it.each([
+    { change: "replaces", features: [{ feature_type: "keyword", config: { ignore_above: 256 } }] },
+    { change: "clears", features: [] },
+  ])("$change composite view features", async ({ features }) => {
     const sources = [{ id: "orders", name: "Orders" }, { id: "customers" }];
+    const field = { name: "order_id", type: "string", filterable: false };
+    const updatedFields = [{ ...field, features }];
+    const indexConfig = { primary_key_fields: ["order_id"] };
     const current = resourceFixture({
       ...draft,
       source_resources: sources,
-      schema_definition: schema,
+      schema_definition: [
+        { ...field, features: [{ feature_type: "keyword", config: { ignore_above: 512 } }] },
+      ],
       update_time: 1720000000123,
     });
     const fetchMock = mockFetch({ entries: [current] });
@@ -977,7 +1042,11 @@ describe("composite logical views", () => {
 
     await expect(sdk.update("r-1", { description: "Edited" })).rejects.toThrow(/schemaDefinition/);
     expect(fetchMock).toHaveBeenCalledTimes(2);
-    await sdk.update("r-1", { description: "Edited", schemaDefinition: schema });
+    await sdk.update("r-1", {
+      description: "Edited",
+      schemaDefinition: updatedFields,
+      indexConfig,
+    });
     const put = (vi.mocked(fetchMock).mock.calls as unknown as CallArgs[])[3];
     if (!put) throw new Error("composite view PUT was not sent");
     const [url, init] = put;
@@ -991,7 +1060,8 @@ describe("composite logical views", () => {
       description: "Edited",
       expected_update_time: current.update_time,
       logical_view_definition: join,
-      schema_definition: schema,
+      schema_definition: updatedFields,
+      index_config: indexConfig,
     });
   });
 

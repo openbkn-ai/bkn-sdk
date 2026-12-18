@@ -1798,7 +1798,7 @@ QUERYING DIRECTLY
   sql --query "<sql>" runs against the source itself. Name a resource with a
   {{<resource-id>}} placeholder rather than the physical table it happens to have.
   resource query <id> reads rows through the resource: --filter, --sort, --output-fields,
-  cursor paging, and --ignore-local-index to bypass a table's local index.
+  cursor paging, and --ignore-local-index to read from the source where supported.
 
 CREATING A LOGICAL VIEW
   resource create --category logical_view --logical-type derived uses a --logical-view-definition
@@ -1814,15 +1814,20 @@ CREATING A LOGICAL VIEW
   and composite drafts, omit schema_definition to have Vega infer the output fields. Use the
   returned schema_definition in --schema-definition for create or update.
   Edit display_name, description and filterable as needed, and preserve column names, types
-  and order. If Vega rejects the write because the output changed, preview the draft again.
+  and order. On update, omitting features keeps the saved features for fields with the same
+  name and type. An explicit features array replaces them. If Vega rejects the write because
+  the output changed, preview the draft again.
 
 BUILDING AN INDEX
   index-capabilities lists available fulltext analyzer IDs and their check time. Read it
   before configuring fulltext features; it changes no configuration and starts no build.
   resource update <resource-id> saves schema_definition and index_config. Then resource build
   <resource-id> creates a BuildTask; build-task get / list follow it.
-  Incremental builds need a baseline from a completed full build with the current incremental fields.
-  To reconcile individual records against the source, use resource build <resource-id>
+  API resources, query views and composite views need saved primary key fields and support
+  full builds only. build-task start <task-id> retries these builds from the beginning.
+  Derived views use their source's index.
+  Table incremental builds need a baseline from a completed full build with the current
+  incremental fields. To reconcile individual table records, use resource build <resource-id>
   --execute-type keys --keys '[{"id":1}]'. It needs a published writable index.
   --wait (on resource build, or build-task get for an existing task) shows progress on stderr
   and exits non-zero unless the task completes. --timeout 0 waits without a limit.`,

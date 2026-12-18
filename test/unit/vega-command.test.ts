@@ -529,9 +529,18 @@ describe("vega resource writes", () => {
 
   it("creates a custom SQL view with the previewed columns and their metadata", async () => {
     suppressOutput();
-    const query = "SELECT 1 AS version FROM {{orders}}";
+    const query = "SELECT id, status FROM {{orders}}";
     const definition = { query_format: "sql", query };
-    const schema = [{ name: "version", type: "integer", filterable: false }];
+    const schema = [
+      { name: "id", type: "integer", filterable: false },
+      {
+        name: "status",
+        type: "string",
+        filterable: true,
+        features: [{ feature_type: "keyword", config: { ignore_above: 256 } }],
+      },
+    ];
+    const indexConfig = { primary_key_fields: ["id"] };
     const create = mockFetch({ id: "new-view" });
     const createArgs = [
       ...cliBase,
@@ -540,13 +549,15 @@ describe("vega resource writes", () => {
       "--catalog-id",
       "c-1",
       "--name",
-      "versions",
+      "order status",
       "--category",
       "logical_view",
       "--logical-type",
       "query",
       "--logical-view-definition",
       JSON.stringify(definition),
+      "--index-config",
+      JSON.stringify(indexConfig),
     ];
     await expect(cli().parseAsync(createArgs, { from: "user" })).rejects.toThrow(
       /--schema-definition/,
@@ -559,6 +570,7 @@ describe("vega resource writes", () => {
     expect(body).not.toHaveProperty("built_in");
     expect(body.logical_view_definition).toEqual(definition);
     expect(body.schema_definition).toEqual(schema);
+    expect(body.index_config).toEqual(indexConfig);
 
     const preview = mockFetch({
       schema_definition: schema,
