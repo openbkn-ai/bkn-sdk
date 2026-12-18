@@ -1,0 +1,835 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://openbkn.ai/schemas/object-metrics-v1/definition.schema.json",
+  "title": "ObjectMetricDefinitionV1",
+  "description": "Object Metric V1 request shape. Use the deployment capabilities endpoint for supported registry values and validate the definition on the platform.",
+  "definitions": {
+    "ObjectMetricAuthoringPropertyRef": {
+      "type": "object",
+      "properties": {
+        "object_type_id": {
+          "type": "string"
+        },
+        "property_name": {
+          "type": "string"
+        },
+        "relation_path_alias": {
+          "type": "string"
+        }
+      },
+      "required": ["object_type_id", "property_name"],
+      "additionalProperties": false
+    },
+    "ObjectMetricRefV1": {
+      "type": "object",
+      "properties": {
+        "metric_id": {
+          "type": "string"
+        },
+        "version": {
+          "type": "integer",
+          "minimum": 1
+        }
+      },
+      "required": ["metric_id", "version"],
+      "additionalProperties": false
+    },
+    "ObjectMetricExpressionV1": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "node_type": {
+              "const": "property"
+            },
+            "property_ref": {
+              "$ref": "#/definitions/ObjectMetricAuthoringPropertyRef"
+            }
+          },
+          "required": ["node_type", "property_ref"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "node_type": {
+              "const": "dependency"
+            },
+            "dependency_alias": {
+              "type": "string"
+            }
+          },
+          "required": ["node_type", "dependency_alias"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "node_type": {
+              "const": "literal"
+            },
+            "value_type": {
+              "type": "string",
+              "description": "Choose a value returned in capabilities.physical_types."
+            },
+            "value": {}
+          },
+          "required": ["node_type", "value_type", "value"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "node_type": {
+              "const": "call"
+            },
+            "function": {
+              "type": "string",
+              "description": "Choose a value returned in capabilities.functions."
+            },
+            "arguments": {
+              "type": "array",
+              "items": {
+                "$ref": "#/definitions/ObjectMetricExpressionV1"
+              }
+            }
+          },
+          "required": ["node_type", "function", "arguments"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "node_type": {
+              "const": "unary"
+            },
+            "operator": {
+              "type": "string",
+              "description": "Choose a value returned in capabilities.expression_operators."
+            },
+            "left": {
+              "$ref": "#/definitions/ObjectMetricExpressionV1"
+            }
+          },
+          "required": ["node_type", "operator", "left"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "node_type": {
+              "const": "binary"
+            },
+            "operator": {
+              "type": "string",
+              "description": "Choose a value returned in capabilities.expression_operators."
+            },
+            "left": {
+              "$ref": "#/definitions/ObjectMetricExpressionV1"
+            },
+            "right": {
+              "$ref": "#/definitions/ObjectMetricExpressionV1"
+            }
+          },
+          "required": ["node_type", "operator", "left", "right"],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "ObjectMetricAuthoringOperand": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "source": {
+              "const": "property"
+            },
+            "property_ref": {
+              "$ref": "#/definitions/ObjectMetricAuthoringPropertyRef"
+            }
+          },
+          "required": ["source", "property_ref"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "source": {
+              "const": "literal"
+            },
+            "value_type": {
+              "type": "string",
+              "description": "Choose a value returned in capabilities.physical_types."
+            },
+            "value": {}
+          },
+          "required": ["source", "value_type", "value"],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "ObjectMetricAuthoringCondition": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "node_type": {
+              "const": "predicate"
+            },
+            "left": {
+              "$ref": "#/definitions/ObjectMetricAuthoringOperand"
+            },
+            "comparison_operator": {
+              "type": "string",
+              "description": "Choose a value returned in capabilities.comparison_operators."
+            },
+            "right": {
+              "type": "array",
+              "items": {
+                "$ref": "#/definitions/ObjectMetricAuthoringOperand"
+              }
+            }
+          },
+          "required": ["node_type", "left", "comparison_operator"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "node_type": {
+              "const": "group"
+            },
+            "boolean_operator": {
+              "type": "string",
+              "description": "Choose a value returned in capabilities.boolean_operators."
+            },
+            "children": {
+              "type": "array",
+              "items": {
+                "$ref": "#/definitions/ObjectMetricAuthoringCondition"
+              }
+            }
+          },
+          "required": ["node_type", "boolean_operator", "children"],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "ObjectMetricTimeWindowV1": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "mode": {
+              "const": "unbounded"
+            }
+          },
+          "required": ["mode"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "mode": {
+              "const": "rolling"
+            },
+            "length": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "unit": {
+              "type": "string",
+              "description": "Choose a value returned in capabilities.time_granularities."
+            },
+            "timezone": {
+              "type": "string"
+            }
+          },
+          "required": ["mode", "length", "unit"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "mode": {
+              "type": "string",
+              "enum": ["calendar_period", "period_to_date"]
+            },
+            "period": {
+              "type": "string",
+              "enum": ["day", "week", "month", "quarter", "year"]
+            },
+            "timezone": {
+              "type": "string"
+            },
+            "week_start": {
+              "type": "string",
+              "enum": ["monday", "sunday"]
+            }
+          },
+          "required": ["mode", "period", "timezone"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "mode": {
+              "const": "fixed_range"
+            },
+            "start_at": {
+              "type": "integer"
+            },
+            "end_at": {
+              "type": "integer"
+            },
+            "timezone": {
+              "type": "string"
+            }
+          },
+          "required": ["mode", "start_at", "end_at", "timezone"],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "ObjectMetricRelationPathV1": {
+      "type": "object",
+      "properties": {
+        "alias": {
+          "type": "string"
+        },
+        "steps": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "relation_type_id": {
+                "type": "string"
+              },
+              "direction": {
+                "type": "string",
+                "enum": ["forward", "backward"]
+              },
+              "target_object_type_id": {
+                "type": "string"
+              }
+            },
+            "required": ["relation_type_id", "direction", "target_object_type_id"],
+            "additionalProperties": false
+          }
+        },
+        "purpose": {
+          "const": "qualify_root"
+        },
+        "quantifier": {
+          "type": "string",
+          "enum": ["exists", "not_exists", "all", "all_nonempty", "count_compare"]
+        },
+        "cardinality_policy": {
+          "type": "string",
+          "enum": ["preserve_root", "distinct_root", "allow_multiplication"]
+        },
+        "related_filters": {
+          "$ref": "#/definitions/ObjectMetricAuthoringCondition"
+        },
+        "count_comparison": {
+          "type": "string",
+          "enum": ["eq", "neq", "gt", "gte", "lt", "lte"]
+        },
+        "count_threshold": {
+          "type": "integer"
+        }
+      },
+      "required": ["alias", "steps", "purpose", "quantifier", "cardinality_policy"],
+      "additionalProperties": false
+    },
+    "ObjectMetricUnitSpecV1": {
+      "type": "object",
+      "properties": {
+        "system": {
+          "type": "string",
+          "description": "Choose a value returned in capabilities.unit_systems."
+        },
+        "quantity_kind": {
+          "type": "string",
+          "description": "Choose a value returned in capabilities.quantity_kinds."
+        },
+        "code": {
+          "type": "string"
+        },
+        "display_symbol": {
+          "type": "string"
+        },
+        "scale_factor": {
+          "type": "number"
+        },
+        "numerator": {
+          "$ref": "#/definitions/ObjectMetricUnitSpecV1"
+        },
+        "denominator": {
+          "$ref": "#/definitions/ObjectMetricUnitSpecV1"
+        }
+      },
+      "required": ["system", "quantity_kind", "code", "scale_factor"],
+      "additionalProperties": false
+    },
+    "ObjectMetricValueSemanticsV1": {
+      "type": "object",
+      "properties": {
+        "physical_type": {
+          "type": "string",
+          "description": "Choose a value returned in capabilities.physical_types."
+        },
+        "semantic_type": {
+          "type": "string",
+          "description": "Choose a value returned in capabilities.semantic_types."
+        },
+        "precision": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "scale": {
+          "type": "integer"
+        },
+        "rounding_mode": {
+          "type": "string",
+          "enum": ["half_up", "half_even", "floor", "ceiling", "truncate"]
+        },
+        "unit": {
+          "$ref": "#/definitions/ObjectMetricUnitSpecV1"
+        }
+      },
+      "required": ["physical_type", "semantic_type"],
+      "additionalProperties": false
+    },
+    "ObjectMetricStatisticalGrainV1": {
+      "type": "object",
+      "properties": {
+        "group_by_dimensions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/ObjectMetricAuthoringPropertyRef"
+          }
+        },
+        "time_granularity": {
+          "type": "string",
+          "description": "Choose a value returned in capabilities.time_granularities."
+        },
+        "timezone": {
+          "type": "string"
+        },
+        "week_start": {
+          "type": "string",
+          "enum": ["monday", "sunday"]
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    },
+    "ObjectMetricResultSemanticsV1": {
+      "type": "object",
+      "properties": {
+        "statistical_grain": {
+          "$ref": "#/definitions/ObjectMetricStatisticalGrainV1"
+        },
+        "value": {
+          "$ref": "#/definitions/ObjectMetricValueSemanticsV1"
+        },
+        "no_data_policy": {
+          "type": "string",
+          "enum": ["zero", "null", "unavailable"]
+        },
+        "partial_data_policy": {
+          "type": "string",
+          "enum": ["reject", "allow_with_warning"]
+        }
+      },
+      "required": ["statistical_grain", "value", "no_data_policy", "partial_data_policy"],
+      "additionalProperties": false
+    },
+    "ObjectMetricQueryCapabilitiesV1": {
+      "type": "object",
+      "properties": {
+        "analysis_dimensions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/ObjectMetricAuthoringPropertyRef"
+          }
+        },
+        "time_dimensions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/ObjectMetricAuthoringPropertyRef"
+          }
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    },
+    "ObjectMetricLifecycleV1": {
+      "type": "object",
+      "properties": {
+        "status": {
+          "type": "string",
+          "enum": ["draft", "validated", "published", "deprecated"]
+        },
+        "ontology_version": {
+          "type": "string"
+        },
+        "expression_language_version": {
+          "type": "string"
+        },
+        "function_registry_version": {
+          "type": "string"
+        },
+        "aggregation_registry_version": {
+          "type": "string"
+        },
+        "unit_registry_version": {
+          "type": "string"
+        },
+        "published_at": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "status",
+        "ontology_version",
+        "expression_language_version",
+        "function_registry_version",
+        "aggregation_registry_version",
+        "unit_registry_version"
+      ],
+      "additionalProperties": false
+    },
+    "ObjectMetricAtomicSpecificationV1": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "atomic"
+        },
+        "measure": {
+          "type": "object",
+          "properties": {
+            "aggregation": {
+              "type": "string",
+              "description": "Choose a value returned in capabilities.aggregations."
+            },
+            "expression": {
+              "$ref": "#/definitions/ObjectMetricExpressionV1",
+              "description": "Expression for an aggregate over property values."
+            },
+            "allow_approximate": {
+              "type": "boolean"
+            }
+          },
+          "required": ["aggregation"],
+          "additionalProperties": false
+        }
+      },
+      "required": ["kind", "measure"],
+      "additionalProperties": false
+    },
+    "ObjectMetricDerivedSpecificationV1": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "derived"
+        },
+        "base_metric": {
+          "$ref": "#/definitions/ObjectMetricRefV1"
+        },
+        "business_qualifiers": {
+          "type": "object",
+          "properties": {
+            "filters": {
+              "$ref": "#/definitions/ObjectMetricAuthoringCondition"
+            },
+            "relation_path": {
+              "$ref": "#/definitions/ObjectMetricRelationPathV1"
+            },
+            "event_time": {
+              "$ref": "#/definitions/ObjectMetricAuthoringPropertyRef"
+            },
+            "time_window": {
+              "$ref": "#/definitions/ObjectMetricTimeWindowV1"
+            }
+          },
+          "required": [],
+          "additionalProperties": false
+        }
+      },
+      "required": ["kind", "base_metric", "business_qualifiers"],
+      "additionalProperties": false
+    },
+    "ObjectMetricDependencyV1": {
+      "type": "object",
+      "properties": {
+        "alias": {
+          "type": "string"
+        },
+        "metric_ref": {
+          "$ref": "#/definitions/ObjectMetricRefV1"
+        },
+        "object_alignment": {
+          "type": "object",
+          "properties": {
+            "mode": {
+              "const": "same_object"
+            },
+            "deduplication": {
+              "const": "none"
+            }
+          },
+          "required": ["mode", "deduplication"],
+          "additionalProperties": false
+        },
+        "evaluation_context": {
+          "type": "object",
+          "properties": {
+            "window": {
+              "type": "string",
+              "enum": ["inherited", "rolling", "calendar_to_date"]
+            },
+            "window_spec": {
+              "$ref": "#/definitions/ObjectMetricTimeWindowV1"
+            },
+            "filter_context": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "mode": {
+                      "const": "inherit"
+                    }
+                  },
+                  "required": ["mode"],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "mode": {
+                      "const": "remove_dimension_filter"
+                    },
+                    "dimension": {
+                      "$ref": "#/definitions/ObjectMetricAuthoringPropertyRef"
+                    }
+                  },
+                  "required": ["mode", "dimension"],
+                  "additionalProperties": false
+                }
+              ]
+            },
+            "time_shift": {
+              "type": "object",
+              "properties": {
+                "amount": {
+                  "type": "integer"
+                },
+                "unit": {
+                  "type": "string",
+                  "enum": ["day", "week", "month", "quarter", "year"]
+                }
+              },
+              "required": ["amount", "unit"],
+              "additionalProperties": false
+            }
+          },
+          "required": ["window", "filter_context"],
+          "additionalProperties": false
+        },
+        "rollup_aggregation": {
+          "type": "string",
+          "enum": ["sum", "avg", "min", "max", "count", "count_distinct"]
+        }
+      },
+      "required": ["alias", "metric_ref", "object_alignment", "evaluation_context"],
+      "additionalProperties": false
+    },
+    "ObjectMetricCompositeSpecificationV1": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "composite"
+        },
+        "dependencies": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/ObjectMetricDependencyV1"
+          }
+        },
+        "expression": {
+          "$ref": "#/definitions/ObjectMetricExpressionV1"
+        },
+        "alignment": {
+          "type": "object",
+          "properties": {
+            "result_owner_object_type_id": {
+              "type": "string"
+            },
+            "group_by_dimensions": {
+              "type": "array",
+              "items": {
+                "$ref": "#/definitions/ObjectMetricAuthoringPropertyRef"
+              }
+            },
+            "grain_policy": {
+              "type": "string",
+              "enum": ["same_grain", "rollup"]
+            },
+            "result_set_policy": {
+              "type": "string",
+              "enum": ["intersection", "preserve_primary_dependency"]
+            },
+            "primary_dependency_alias": {
+              "type": "string"
+            },
+            "time_alignment": {
+              "type": "string",
+              "enum": ["same_time_window", "explicit_rollup"]
+            },
+            "time_key": {
+              "$ref": "#/definitions/ObjectMetricAuthoringPropertyRef"
+            }
+          },
+          "required": [
+            "result_owner_object_type_id",
+            "group_by_dimensions",
+            "grain_policy",
+            "result_set_policy",
+            "time_alignment"
+          ],
+          "additionalProperties": false
+        },
+        "null_policy": {
+          "type": "string",
+          "enum": ["propagate", "coalesce_zero"]
+        },
+        "zero_division_policy": {
+          "type": "string",
+          "enum": ["unavailable", "null", "zero"]
+        }
+      },
+      "required": [
+        "kind",
+        "dependencies",
+        "expression",
+        "alignment",
+        "null_policy",
+        "zero_division_policy"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "type": "object",
+  "properties": {
+    "id": {
+      "type": "string"
+    },
+    "version": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "code": {
+      "type": "string"
+    },
+    "name": {
+      "type": "string"
+    },
+    "description": {
+      "type": "string"
+    },
+    "owner_object_type_id": {
+      "type": "string"
+    },
+    "result_semantics": {
+      "$ref": "#/definitions/ObjectMetricResultSemanticsV1"
+    },
+    "query_capabilities": {
+      "$ref": "#/definitions/ObjectMetricQueryCapabilitiesV1"
+    },
+    "lifecycle": {
+      "$ref": "#/definitions/ObjectMetricLifecycleV1"
+    },
+    "metric_type": {
+      "type": "string",
+      "enum": ["atomic", "derived", "composite"]
+    },
+    "specification": {
+      "oneOf": [
+        {
+          "$ref": "#/definitions/ObjectMetricAtomicSpecificationV1"
+        },
+        {
+          "$ref": "#/definitions/ObjectMetricDerivedSpecificationV1"
+        },
+        {
+          "$ref": "#/definitions/ObjectMetricCompositeSpecificationV1"
+        }
+      ]
+    }
+  },
+  "required": [
+    "version",
+    "code",
+    "name",
+    "description",
+    "owner_object_type_id",
+    "result_semantics",
+    "query_capabilities",
+    "lifecycle",
+    "metric_type",
+    "specification"
+  ],
+  "additionalProperties": false,
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "metric_type": {
+            "const": "atomic"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "specification": {
+            "$ref": "#/definitions/ObjectMetricAtomicSpecificationV1"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "metric_type": {
+            "const": "derived"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "specification": {
+            "$ref": "#/definitions/ObjectMetricDerivedSpecificationV1"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "metric_type": {
+            "const": "composite"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "specification": {
+            "$ref": "#/definitions/ObjectMetricCompositeSpecificationV1"
+          }
+        }
+      }
+    }
+  ]
+}

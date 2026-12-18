@@ -59,7 +59,7 @@ export interface KnReadOptions extends BranchOptions {
   draftRevision?: number | bigint;
 }
 
-function versionReadQuery(opts: KnReadOptions, legacyBranch?: string) {
+export function versionReadQuery(opts: KnReadOptions, legacyBranch?: string) {
   if (opts.knVersion !== undefined && opts.branch) {
     throw new InputError("knVersion and branch cannot be combined.");
   }

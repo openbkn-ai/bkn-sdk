@@ -80,12 +80,20 @@ import {
   updateSchemaItem,
 } from "../api/knowledge-networks.js";
 import {
+  type ObjectMetricDraftInput,
+  getObjectMetricAuthoringSchema,
+  getObjectMetricExample,
+} from "../api/object-metric-authoring.js";
+import {
   type ListObjectMetricsOptions,
   type ObjectMetricDrillThroughRequest,
   type ObjectMetricOptions,
   type ObjectMetricQuery,
+  type ObjectMetricReadOptions,
   type ObjectMetricTrial,
+  type ObjectMetricUpdateOptions,
   type ObjectMetricVersionOptions,
+  type ObjectMetricWriteOptions,
   checkObjectMetricDeletion,
   createNextObjectMetricDraftVersion,
   createObjectMetricDraft,
@@ -199,20 +207,25 @@ export function kn(ctx: RequestContext) {
     objectMetricList: (knId: string, opts?: ListObjectMetricsOptions) =>
       listObjectMetrics(ctx, knId, opts),
     objectMetricCapabilities: () => getObjectMetricCapabilities(ctx),
+    objectMetricSchema: getObjectMetricAuthoringSchema,
+    objectMetricExample: getObjectMetricExample,
     objectMetricGet: (
       knId: string,
       metricId: string,
-      opts?: ObjectMetricOptions & { version?: number },
+      opts?: ObjectMetricReadOptions & { version?: number },
     ) => getObjectMetric(ctx, knId, metricId, opts),
-    objectMetricCreate: (knId: string, definition: unknown, opts?: ObjectMetricOptions) =>
-      createObjectMetricDraft(ctx, knId, definition, opts),
+    objectMetricCreate: (
+      knId: string,
+      definition: ObjectMetricDraftInput,
+      opts?: ObjectMetricOptions,
+    ) => createObjectMetricDraft(ctx, knId, definition, opts),
     objectMetricUpdate: (
       knId: string,
       metricId: string,
-      definition: unknown,
-      opts: ObjectMetricVersionOptions,
+      definition: ObjectMetricDraftInput,
+      opts: ObjectMetricUpdateOptions,
     ) => updateObjectMetricDraft(ctx, knId, metricId, definition, opts),
-    objectMetricDeleteDraft: (knId: string, metricId: string, opts: ObjectMetricVersionOptions) =>
+    objectMetricDeleteDraft: (knId: string, metricId: string, opts: ObjectMetricWriteOptions) =>
       deleteObjectMetricDraft(ctx, knId, metricId, opts),
     objectMetricValidate: (knId: string, definition: unknown, opts?: ObjectMetricOptions) =>
       validateObjectMetric(ctx, knId, definition, opts),

@@ -20,9 +20,18 @@
     "./browser": {
       "types": "./dist/browser.d.ts",
       "import": "./dist/browser.js"
-    }
+    },
+    "./schemas/object-metrics-v1/*": "./schemas/object-metrics-v1/*"
   },
-  "files": ["dist", "!dist/**/*.map", "README.md", "README.zh.md", "LICENSE", "NOTICE"],
+  "files": [
+    "dist",
+    "!dist/**/*.map",
+    "README.md",
+    "README.zh.md",
+    "LICENSE",
+    "NOTICE",
+    "schemas/object-metrics-v1"
+  ],
   "publishConfig": {
     "access": "public"
   },
@@ -38,7 +47,7 @@
     "check:version": "node scripts/check-version.mjs",
     "check:deps": "node scripts/check-no-self-dep.mjs",
     "capture:returns": "node scripts/capture-returns.mjs",
-    "lint": "npm run check:deps && biome check . && tsc --noEmit",
+    "lint": "npm run check:deps && npm run check:object-metric && biome check . && tsc --noEmit",
     "format": "biome format --write .",
     "test": "vitest run",
     "test:e2e:trace-business": "npm run build && node test/e2e/bkn-trace-managed-business-interaction.mjs",
@@ -47,7 +56,9 @@
     "test:e2e:write": "npm run build && test/e2e/live-write.sh",
     "test:cover": "vitest run --coverage",
     "ci": "npm run lint && npm test",
-    "prepublishOnly": "npm run ci && npm run build"
+    "prepublishOnly": "npm run ci && npm run build",
+    "generate:object-metric": "node scripts/generate-object-metric-types.mjs",
+    "check:object-metric": "node scripts/generate-object-metric-types.mjs --check"
   },
   "dependencies": {
     "@clack/prompts": "^0.9.1",
@@ -62,6 +73,8 @@
     "@biomejs/biome": "^1.9.4",
     "@types/js-yaml": "^4.0.9",
     "@types/node": "^24.0.0",
+    "ajv": "^8.20.0",
+    "json-schema-to-typescript": "^16.0.0",
     "tsup": "^8.4.0",
     "typescript": "^5.8.0",
     "vitest": "^4.1.11"
