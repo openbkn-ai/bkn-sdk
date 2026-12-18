@@ -6,6 +6,9 @@ import type { RequestContext } from "../types.js";
 import { InputError } from "../utils/errors.js";
 import { parseBigIntJSON } from "../utils/json-bigint.js";
 import { request } from "./http.js";
+import { type KnReadOptions, versionReadQuery } from "./knowledge-networks.js";
+import type { ObjectMetricDraftInput } from "./object-metric-authoring.js";
+import type { ObjectMetricDefinitionV1 } from "./object-metric-definition.js";
 
 const BACKEND_ROOT = "/api/bkn-backend/v1";
 const BACKEND = `${BACKEND_ROOT}/knowledge-networks`;
@@ -19,7 +22,17 @@ export interface ObjectMetricVersionOptions extends ObjectMetricOptions {
   version: number;
 }
 
-export interface ListObjectMetricsOptions extends ObjectMetricOptions {
+export type ObjectMetricReadOptions = KnReadOptions;
+
+export interface ObjectMetricUpdateOptions extends ObjectMetricVersionOptions {
+  ifMatch?: string;
+}
+
+export interface ObjectMetricWriteOptions extends ObjectMetricUpdateOptions {
+  expectedDraftRevision?: number | bigint;
+}
+
+export interface ListObjectMetricsOptions extends ObjectMetricReadOptions {
   ownerObjectTypeId?: string;
   metricType?: "atomic" | "derived" | "composite";
   status?: "draft" | "validated" | "published" | "deprecated";
@@ -136,7 +149,7 @@ export interface ObjectMetricQuery {
 }
 
 export interface ObjectMetricTrial {
-  definition: unknown;
+  definition: ObjectMetricDefinitionV1;
   query: ObjectMetricQuery;
 }
 
@@ -273,7 +286,7 @@ export function listObjectMetrics(
 ): Promise<unknown> {
   return request(ctx, collection(knId), {
     query: {
-      branch: opts.branch,
+      ...versionReadQuery(opts),
       owner_object_type_id: opts.ownerObjectTypeId,
       metric_type: opts.metricType,
       status: opts.status,
@@ -288,11 +301,11 @@ export function getObjectMetric(
   ctx: RequestContext,
   knId: string,
   metricId: string,
-  opts: ObjectMetricOptions & { version?: number } = {},
+  opts: ObjectMetricReadOptions & { version?: number } = {},
 ): Promise<unknown> {
   return request(ctx, item(knId, metricId), {
     query: {
-      branch: opts.branch,
+      ...versionReadQuery(opts),
       version: opts.version === undefined ? undefined : requiredVersion(opts.version),
     },
   });
@@ -301,7 +314,7 @@ export function getObjectMetric(
 export function createObjectMetricDraft(
   ctx: RequestContext,
   knId: string,
-  definition: unknown,
+  definition: ObjectMetricDraftInput,
   opts: ObjectMetricOptions = {},
 ): Promise<unknown> {
   return request(ctx, collection(knId), {
@@ -315,21 +328,22 @@ export function updateObjectMetricDraft(
   ctx: RequestContext,
   knId: string,
   metricId: string,
-  definition: unknown,
-  opts: ObjectMetricVersionOptions,
+  definition: ObjectMetricDraftInput,
+  opts: ObjectMetricUpdateOptions,
 ): Promise<unknown> {
   const version = requiredVersion(opts.version);
   if (
     definition === null ||
     typeof definition !== "object" ||
     Array.isArray(definition) ||
-    (definition as Record<string, unknown>).version !== version
+    definition.version !== version
   ) {
     throw new InputError("Object metric definition.version must match --metric-version.");
   }
   return request(ctx, item(knId, metricId), {
     method: "PUT",
     query: { branch: opts.branch, version },
+    headers: opts.ifMatch === undefined ? undefined : { "If-Match": opts.ifMatch },
     body: definition,
   });
 }
@@ -338,11 +352,16 @@ export function deleteObjectMetricDraft(
   ctx: RequestContext,
   knId: string,
   metricId: string,
-  opts: ObjectMetricVersionOptions,
+  opts: ObjectMetricWriteOptions,
 ): Promise<unknown> {
   return request(ctx, item(knId, metricId), {
     method: "DELETE",
-    query: { branch: opts.branch, version: requiredVersion(opts.version) },
+    query: {
+      branch: opts.branch,
+      version: requiredVersion(opts.version),
+      expected_draft_revision: opts.expectedDraftRevision?.toString(),
+    },
+    headers: opts.ifMatch === undefined ? undefined : { "If-Match": opts.ifMatch },
   });
 }
 

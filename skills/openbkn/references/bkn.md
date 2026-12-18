@@ -13,6 +13,13 @@
 
 `object-metric validate <kn-id> --body '<definition JSON>'` checks an unsaved V1 definition without persisting it. Read `valid` in the `{valid, issues, output_shape}` response, not just HTTP status: `valid: false` prints the issues and exits with code 1. The SDK returns an exported `ObjectMetricValidationResult`; malformed or empty responses fail. The route is `/object-metrics/validate`. To publish a saved metric, use `validate-saved` then `publish` with the same positive `--metric-version`.
 
+Discover the definition format offline with `openbkn bkn object-metric schema --json` and
+`openbkn bkn object-metric example atomic|derived|composite --json` (choose one kind).
+Use `object-metric capabilities` for the deployed registries and `preview` for the output contract.
+The SDK exports `ObjectMetricDefinitionV1`. Replace placeholder object/property IDs and pinned
+published metric references before validation. For versioned networks read with `--kn-version draft`,
+pass the metric's `revision` via `--if-match` for updates, and publish the network draft separately.
+
 Use `object-metric create <kn-id> --body-file <definition.json>` or SDK `kn.objectMetricCreate` to create a V1 draft for an aggregate across instances. Use a Cypher logic property for a per-instance value.
 
 Object-type reads may omit `data_properties` when there are none. Treat omission as an empty property list when inspecting fields; SDK reads preserve the omitted key. Local package validation and push-integrity checks accept omission too.

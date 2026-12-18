@@ -1,0 +1,58 @@
+{
+  "version": 1,
+  "code": "completed_orders",
+  "name": "Completed orders",
+  "description": "Count orders whose status is completed.",
+  "owner_object_type_id": "orders",
+  "metric_type": "derived",
+  "result_semantics": {
+    "statistical_grain": {
+      "group_by_dimensions": []
+    },
+    "value": {
+      "physical_type": "int64",
+      "semantic_type": "count"
+    },
+    "no_data_policy": "zero",
+    "partial_data_policy": "reject"
+  },
+  "specification": {
+    "kind": "derived",
+    "base_metric": {
+      "metric_id": "REPLACE_WITH_PUBLISHED_ORDER_COUNT_ID",
+      "version": 1
+    },
+    "business_qualifiers": {
+      "filters": {
+        "node_type": "predicate",
+        "comparison_operator": "eq",
+        "left": {
+          "source": "property",
+          "property_ref": {
+            "object_type_id": "orders",
+            "property_name": "status"
+          }
+        },
+        "right": [
+          {
+            "source": "literal",
+            "value_type": "string",
+            "value": "completed"
+          }
+        ]
+      }
+    }
+  },
+  "query_capabilities": {
+    "analysis_dimensions": [],
+    "time_dimensions": []
+  },
+  "lifecycle": {
+    "status": "draft",
+    "ontology_version": "current",
+    "expression_language_version": "1.0",
+    "function_registry_version": "1.0",
+    "aggregation_registry_version": "1.0",
+    "unit_registry_version": "1.0"
+  }
+}

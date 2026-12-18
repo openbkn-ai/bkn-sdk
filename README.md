@@ -122,6 +122,15 @@ validates an unsaved Object Metric V1 definition. It prints
 including when the server returns HTTP 200. `object-metric list` returns one page;
 use `--offset`, `--limit`, and the response's `total_count` to find later metric IDs.
 
+### Object Metric V1 authoring
+
+Discover the public definition contract offline with
+`openbkn bkn object-metric schema --json` and
+`openbkn bkn object-metric example atomic --json`. The TypeScript SDK exports
+`ObjectMetricDefinitionV1`, `getObjectMetricAuthoringSchema` and
+`getObjectMetricExample`. The deployed registry and licence are checked separately
+with `object-metric capabilities`. See the [authoring guide](schemas/object-metrics-v1/README.md).
+
 ## SDK
 
 ```ts

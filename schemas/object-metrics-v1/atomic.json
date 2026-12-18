@@ -1,0 +1,37 @@
+{
+  "version": 1,
+  "code": "order_count",
+  "name": "Order count",
+  "description": "Count order instances.",
+  "owner_object_type_id": "orders",
+  "metric_type": "atomic",
+  "result_semantics": {
+    "statistical_grain": {
+      "group_by_dimensions": []
+    },
+    "value": {
+      "physical_type": "int64",
+      "semantic_type": "count"
+    },
+    "no_data_policy": "zero",
+    "partial_data_policy": "reject"
+  },
+  "specification": {
+    "kind": "atomic",
+    "measure": {
+      "aggregation": "count_rows"
+    }
+  },
+  "query_capabilities": {
+    "analysis_dimensions": [],
+    "time_dimensions": []
+  },
+  "lifecycle": {
+    "status": "draft",
+    "ontology_version": "current",
+    "expression_language_version": "1.0",
+    "function_registry_version": "1.0",
+    "aggregation_registry_version": "1.0",
+    "unit_registry_version": "1.0"
+  }
+}

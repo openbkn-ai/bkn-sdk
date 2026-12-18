@@ -153,6 +153,9 @@ export type {
   ObjectMetricLiteralOperand,
   ObjectMetricOperand,
   ObjectMetricOptions,
+  ObjectMetricReadOptions,
+  ObjectMetricWriteOptions,
+  ObjectMetricUpdateOptions,
   ObjectMetricOrderBy,
   ObjectMetricPredicate,
   ObjectMetricPropertyOperand,
@@ -418,3 +421,11 @@ export type {
   CreateConstructionProject,
 } from "./resources/project-construction.js";
 export type { ActionTypeList, KnReadOptions } from "./api/knowledge-networks.js";
+
+export type * from "./api/object-metric-definition.js";
+export {
+  getObjectMetricAuthoringSchema,
+  getObjectMetricExample,
+  type ObjectMetricKind,
+  type ObjectMetricDraftInput,
+} from "./api/object-metric-authoring.js";

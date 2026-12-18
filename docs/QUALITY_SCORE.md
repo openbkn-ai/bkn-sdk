@@ -189,3 +189,5 @@ Update this table as each signal changes (e.g. live-parity count as commands are
 - `vega-command.test.ts` checks that legacy index configuration flags still send an integer JSON token for integral values entered with a decimal point, on both creation and update.
 - HTTP Catalog CLI regression tests cover lossless configuration updates using the saved connector type and integer serialization of connection options and login status codes.
 - CLI dry-run tests cover exact bigint output without an HTTP request. Resource update tests cover fixed numeric fields in decimal or exponent notation and exact schema and logical-view definition round trips. Derived and composite detail tests cover native fractional values by default and exact fixed filters through opt-in reads, preview, and save.
+
+- Object metric authoring schema fixtures, generated definition types, offline CLI discovery and version-aware request forwarding are covered by `test/unit/object-metric-authoring.test.ts`. The live service remains the authority for semantic validation and deployment permissions.

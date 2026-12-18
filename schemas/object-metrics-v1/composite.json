@@ -1,0 +1,94 @@
+{
+  "version": 1,
+  "code": "completion_ratio",
+  "name": "Completion ratio",
+  "description": "Completed orders divided by all orders.",
+  "owner_object_type_id": "orders",
+  "metric_type": "composite",
+  "result_semantics": {
+    "statistical_grain": {
+      "group_by_dimensions": []
+    },
+    "value": {
+      "physical_type": "decimal",
+      "semantic_type": "ratio",
+      "precision": 18,
+      "scale": 6,
+      "rounding_mode": "half_even"
+    },
+    "no_data_policy": "null",
+    "partial_data_policy": "reject"
+  },
+  "specification": {
+    "kind": "composite",
+    "dependencies": [
+      {
+        "alias": "completed",
+        "metric_ref": {
+          "metric_id": "REPLACE_WITH_PUBLISHED_COMPLETED_ORDERS_ID",
+          "version": 1
+        },
+        "object_alignment": {
+          "mode": "same_object",
+          "deduplication": "none"
+        },
+        "evaluation_context": {
+          "window": "inherited",
+          "filter_context": {
+            "mode": "inherit"
+          }
+        }
+      },
+      {
+        "alias": "total",
+        "metric_ref": {
+          "metric_id": "REPLACE_WITH_PUBLISHED_ORDER_COUNT_ID",
+          "version": 1
+        },
+        "object_alignment": {
+          "mode": "same_object",
+          "deduplication": "none"
+        },
+        "evaluation_context": {
+          "window": "inherited",
+          "filter_context": {
+            "mode": "inherit"
+          }
+        }
+      }
+    ],
+    "expression": {
+      "node_type": "binary",
+      "operator": "divide",
+      "left": {
+        "node_type": "dependency",
+        "dependency_alias": "completed"
+      },
+      "right": {
+        "node_type": "dependency",
+        "dependency_alias": "total"
+      }
+    },
+    "alignment": {
+      "result_owner_object_type_id": "orders",
+      "group_by_dimensions": [],
+      "grain_policy": "same_grain",
+      "result_set_policy": "intersection",
+      "time_alignment": "same_time_window"
+    },
+    "null_policy": "propagate",
+    "zero_division_policy": "unavailable"
+  },
+  "query_capabilities": {
+    "analysis_dimensions": [],
+    "time_dimensions": []
+  },
+  "lifecycle": {
+    "status": "draft",
+    "ontology_version": "current",
+    "expression_language_version": "1.0",
+    "function_registry_version": "1.0",
+    "aggregation_registry_version": "1.0",
+    "unit_registry_version": "1.0"
+  }
+}

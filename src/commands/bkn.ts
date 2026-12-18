@@ -5,6 +5,11 @@
 import { Command } from "commander";
 import { z } from "zod";
 import type { CapabilityAttachEntry } from "../api/bkn-backend.js";
+import {
+  type ObjectMetricDraftInput,
+  getObjectMetricAuthoringSchema,
+  getObjectMetricExample,
+} from "../api/object-metric-authoring.js";
 import type { ObjectMetricQuery, ObjectMetricTrial } from "../api/object-metrics.js";
 import { group, groupChildren, guide } from "../help/grouped-help.js";
 import { DEFAULT_LIST_LIMIT } from "../types.js";
@@ -1372,8 +1377,8 @@ should be able to account for.
   });
 
   groupChildren(objectMetric, {
-    READ: ["list", "get", "versions"],
-    RUN: ["validate", "trial", "query"],
+    READ: ["schema", "example", "capabilities", "list", "get", "versions"],
+    RUN: ["validate", "preview", "trial", "query"],
     WRITE: [
       "create",
       "update",
@@ -1387,7 +1392,11 @@ should be able to account for.
   guide(
     objectMetric,
     `OBJECT METRIC LIFECYCLE
+  Run schema or example atomic offline to discover the definition format.
+  capabilities returns the deployed registry versions and supported operations.
   Create or update a draft, validate-saved it, then publish that exact --metric-version.
+  Read a versioned network draft with --kn-version draft and use its metric revision as --if-match.
+  Publish the network draft separately to make the metric live on a versioned network.
   Query requires a published --metric-version; trial takes {definition, query} without saving.
   A completed validate with valid=false prints issues and exits with status 1.
 
@@ -1451,6 +1460,17 @@ function registerObjectMetricCommands(bkn: Command): Command {
     .description("Versioned object metrics — author, publish, query (Professional)");
   const branch = (command: Command) =>
     command.option("--branch <b>", "knowledge network branch (default: main)");
+  const read = (command: Command) =>
+    branch(command)
+      .option(
+        "--kn-version <version>",
+        "running, draft, or a published network version",
+        (value: string) =>
+          value === "running" || value === "draft" ? value : positiveInt("--kn-version")(value),
+      )
+      .option("--draft-revision <n>", "expected network draft revision", (value: string) =>
+        BigInt(value),
+      );
   const body = (command: Command) =>
     command
       .option("--body <json>", "JSON body")
@@ -1462,7 +1482,29 @@ function registerObjectMetricCommands(bkn: Command): Command {
       positiveInt("--metric-version"),
     );
 
-  branch(
+  metric
+    .command("schema")
+    .description("Print the Object Metric V1 authoring JSON Schema (offline)")
+    .action((_opts, cmd: Command) =>
+      printJson(getObjectMetricAuthoringSchema(), outputOptions(cmd)),
+    );
+  metric
+    .command("example <kind>")
+    .description("Print a complete definition example (offline)")
+    .action((kind: string, _opts, cmd: Command) => {
+      printJson(
+        getObjectMetricExample(oneOf("kind", ["atomic", "derived", "composite"] as const)(kind)),
+        outputOptions(cmd),
+      );
+    });
+  metric
+    .command("capabilities")
+    .description("Read the deployed metric registries and supported operations")
+    .action(async (_opts, cmd: Command) =>
+      printJson(await clientFrom(cmd).kn.objectMetricCapabilities(), outputOptions(cmd)),
+    );
+
+  read(
     metric
       .command("list <kn-id>")
       .description("List one page of latest object-metric versions")
@@ -1483,7 +1525,7 @@ function registerObjectMetricCommands(bkn: Command): Command {
   ).action(async (knId: string, opts, cmd: Command) => {
     printJson(await clientFrom(cmd).kn.objectMetricList(knId, opts), outputOptions(cmd));
   });
-  branch(
+  read(
     metric
       .command("get <kn-id> <metric-id>")
       .description("Get one metric, optionally at a version")
@@ -1501,7 +1543,11 @@ function registerObjectMetricCommands(bkn: Command): Command {
     body(metric.command("create <kn-id>").description("Create one object-metric draft")),
   ).action(async (knId: string, opts, cmd: Command) => {
     printJson(
-      await clientFrom(cmd).kn.objectMetricCreate(knId, readBody(opts), opts),
+      await clientFrom(cmd).kn.objectMetricCreate(
+        knId,
+        readBody(opts) as ObjectMetricDraftInput,
+        opts,
+      ),
       outputOptions(cmd),
     );
   });
@@ -1510,15 +1556,21 @@ function registerObjectMetricCommands(bkn: Command): Command {
       version(
         metric
           .command("update <kn-id> <metric-id>")
-          .description("Replace one draft definition; published versions are immutable"),
+          .description("Replace one draft definition; published versions are immutable")
+          .option("--if-match <revision>", "metric revision required for a versioned network"),
       ),
     ),
   ).action(async (knId: string, metricId: string, opts, cmd: Command) => {
     printJson(
-      await clientFrom(cmd).kn.objectMetricUpdate(knId, metricId, readBody(opts), {
-        ...opts,
-        version: opts.metricVersion,
-      }),
+      await clientFrom(cmd).kn.objectMetricUpdate(
+        knId,
+        metricId,
+        readBody(opts) as ObjectMetricDraftInput,
+        {
+          ...opts,
+          version: opts.metricVersion,
+        },
+      ),
       outputOptions(cmd),
     );
   });
@@ -1526,7 +1578,13 @@ function registerObjectMetricCommands(bkn: Command): Command {
     version(
       metric
         .command("delete-draft <kn-id> <metric-id>")
-        .description("Delete one draft version; published versions cannot be deleted"),
+        .description("Delete one draft version; published versions cannot be deleted")
+        .option("--if-match <revision>", "metric revision on a versioned network")
+        .option(
+          "--expected-draft-revision <n>",
+          "alternative network draft revision",
+          (value: string) => BigInt(value),
+        ),
     ),
   ).action(async (knId: string, metricId: string, opts, cmd: Command) => {
     printJson(
@@ -1547,6 +1605,18 @@ function registerObjectMetricCommands(bkn: Command): Command {
     const result = await clientFrom(cmd).kn.objectMetricValidate(knId, readBody(opts), opts);
     printJson(result, outputOptions(cmd));
     if (!result.valid) process.exitCode = 1;
+  });
+  branch(
+    body(
+      metric
+        .command("preview <kn-id>")
+        .description("Validate and inspect the output schema without saving"),
+    ),
+  ).action(async (knId: string, opts, cmd: Command) => {
+    const result = await clientFrom(cmd).kn.objectMetricPreview(knId, readBody(opts), opts);
+    printJson(result, outputOptions(cmd));
+    if ((result as { validation?: { valid?: boolean } }).validation?.valid === false)
+      process.exitCode = 1;
   });
   branch(
     body(

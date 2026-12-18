@@ -128,3 +128,11 @@ export {
   parsePreciseJSON,
   stringifyBigIntJSON,
 } from "./utils/json-bigint.js";
+
+export type * from "./api/object-metric-definition.js";
+export {
+  getObjectMetricAuthoringSchema,
+  getObjectMetricExample,
+  type ObjectMetricKind,
+  type ObjectMetricDraftInput,
+} from "./api/object-metric-authoring.js";

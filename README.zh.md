@@ -99,6 +99,23 @@ Vega 只读接口，不修改配置或触发构建。`openbkn bkn object-metric 
 `object-metric list` 每次只返回一页；用 `--offset`、`--limit` 和响应中的 `total_count`
 查找后续页的指标 ID。
 
+### 对象指标开发
+
+定义规范随 SDK 包公开发布，可离线读取，无需登录 Professional 平台。
+
+```bash
+openbkn bkn object-metric schema --json
+openbkn bkn object-metric example atomic --json > metric.json
+openbkn bkn object-metric capabilities --json
+```
+
+用实际对象类 ID、属性和已发布的指标依赖替换示例值，并从 capabilities 的
+`registry_versions` 获取注册表版本。示例中的 `ontology_version: current`
+与平台项目生成的指标一致。校验、预览、试算、创建草稿、保存校验及发布步骤见
+[对象指标定义指南](schemas/object-metrics-v1/README.md)。TypeScript SDK 导出
+`ObjectMetricDefinitionV1`、`getObjectMetricAuthoringSchema` 和
+`getObjectMetricExample`，结构校验与平台语义、权限校验均需要执行。
+
 ## SDK
 
 ```ts
