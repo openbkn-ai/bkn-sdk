@@ -577,5 +577,42 @@
     "body": "{\"error\": \"not found\"}",
     "edition": "community",
     "expect": null
+  },
+  {
+    "name": "automatic data permissions on community",
+    "method": "GET",
+    "path": "/api/safe/v1/admin/data-permission/draft",
+    "status": 404,
+    "body": "404 page not found",
+    "edition": "community",
+    "expect": {
+      "feature": "Automatic data permissions",
+      "required": "enterprise",
+      "current": "community",
+      "message": "Automatic data permissions require the Enterprise edition; this platform is Community."
+    }
+  },
+  {
+    "name": "automatic data permissions on professional",
+    "method": "POST",
+    "path": "/api/safe/v1/admin/data-permission/preview",
+    "status": 404,
+    "body": "404 page not found",
+    "edition": "professional",
+    "expect": {
+      "feature": "Automatic data permissions",
+      "required": "enterprise",
+      "current": "professional",
+      "message": "Automatic data permissions require the Enterprise edition; this platform is Professional."
+    }
+  },
+  {
+    "name": "automatic data permissions on enterprise",
+    "method": "GET",
+    "path": "/api/safe/v1/admin/data-permission/model",
+    "status": 404,
+    "body": "404 page not found",
+    "edition": "enterprise",
+    "expect": null
   }
 ]

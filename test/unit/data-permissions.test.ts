@@ -69,4 +69,22 @@ describe("automatic data permission administration", () => {
       releases: release,
     });
   });
+
+  it("preserves the object reference in model and preview requests", async () => {
+    const fetchMock = vi.fn(async () => Response.json({}));
+    vi.stubGlobal("fetch", fetchMock);
+    const resource = admin(ctx);
+    await resource.dataPermissionGetModel("sales/customer");
+    const [modelUrl, modelInit] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect(new URL(modelUrl).pathname).toBe("/api/safe/v1/admin/data-permission/model");
+    expect(new URL(modelUrl).searchParams.get("object_type_ref")).toBe("sales/customer");
+    expect(modelInit.method).toBe("GET");
+
+    const preview = { draft_revision: 4, user_id: "user1", object_type_ref: "sales/customer" };
+    await resource.dataPermissionPreview(preview);
+    const [previewUrl, previewInit] = fetchMock.mock.calls[1] as unknown as [string, RequestInit];
+    expect(new URL(previewUrl).pathname).toBe("/api/safe/v1/admin/data-permission/preview");
+    expect(previewInit.method).toBe("POST");
+    expect(JSON.parse(String(previewInit.body))).toEqual(preview);
+  });
 });
