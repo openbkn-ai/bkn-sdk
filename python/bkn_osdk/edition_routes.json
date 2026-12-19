@@ -99,6 +99,10 @@
       "min": "professional",
       "plural": false
     },
+    "Automatic data permissions": {
+      "min": "enterprise",
+      "plural": true
+    },
     "Row-filter policies": {
       "min": "enterprise",
       "plural": true
@@ -216,6 +220,10 @@
       "codes": [
         "Public.NotImplemented"
       ]
+    },
+    {
+      "pattern": "^/api/safe/v1/admin/data-permission(/|$)",
+      "feature": "Automatic data permissions"
     },
     {
       "pattern": "^/api/safe/v1/admin/row-filter-policies(/|$)",
