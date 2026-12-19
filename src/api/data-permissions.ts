@@ -18,6 +18,7 @@ export interface DataPermissionNamespace {
 }
 
 export type DataPermissionRelationPath = {
+  strategy?: "auto" | "same_source";
   start_object_type_id: string;
   start_property: string;
   start_type: "string" | "integer";
