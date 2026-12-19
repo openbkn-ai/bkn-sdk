@@ -13,6 +13,7 @@ import type {
   PreviewDataPermissionInput,
   PublishDataPermissionInput,
   SaveDataPermissionDraftInput,
+  ValidateDataPermissionRelationInput,
 } from "../api/data-permissions.js";
 import {
   AUDIT_FAILED_OUTCOMES,
@@ -586,8 +587,18 @@ Read a snapshot first and carry its revision into apply/delete. Omit
       outputOptions(cmd),
     );
   });
+  permissionBody(
+    dataPermission.command("relation-model").description("Validate a published relation path"),
+  ).action(async (opts, cmd: Command) => {
+    printJson(
+      await clientFrom(cmd).admin.dataPermissionValidateRelation(
+        readBody(opts) as ValidateDataPermissionRelationInput,
+      ),
+      outputOptions(cmd),
+    );
+  });
   groupChildren(dataPermission, {
-    READ: ["draft", "published", "model", "preview"],
+    READ: ["draft", "published", "model", "preview", "relation-model"],
     WRITE: ["save-draft", "publish"],
   });
 

@@ -17,6 +17,21 @@ export interface DataPermissionNamespace {
   max_age_seconds?: number;
 }
 
+export type DataPermissionRelationPath = {
+  start_object_type_id: string;
+  start_property: string;
+  start_type: "string" | "integer";
+  edges: Array<{ relation_type_id: string; direction: "forward" | "reverse" }>;
+  version?: string;
+};
+
+export type ValidateDataPermissionRelationInput = {
+  object_type_ref: string;
+  property: string;
+  type: "string" | "integer";
+  path: DataPermissionRelationPath;
+};
+
 export interface DataPermissionObjectMapping {
   object_type_ref: string;
   model_version: string;
@@ -28,7 +43,8 @@ export interface DataPermissionObjectMapping {
   dimensions: Record<
     string,
     {
-      execution_mode?: "direct";
+      execution_mode?: "direct" | "relation_path";
+      relation_path?: DataPermissionRelationPath;
       property: string;
       identity:
         | "user_id"
@@ -190,4 +206,14 @@ export function previewDataPermission(
   input: PreviewDataPermissionInput,
 ): Promise<DataPermissionPreview> {
   return request(ctx, `${ROOT}/preview`, { method: "POST", body: input });
+}
+
+export function validateDataPermissionRelation(
+  ctx: RequestContext,
+  input: ValidateDataPermissionRelationInput,
+): Promise<{ version: string }> {
+  return request(ctx, `${ROOT}/relation-model`, {
+    method: "POST",
+    body: input,
+  });
 }
