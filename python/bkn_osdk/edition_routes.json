@@ -218,6 +218,10 @@
       ]
     },
     {
+      "pattern": "^/api/safe/v1/admin/data-permission(/|$)",
+      "feature": "Automatic data permissions"
+    },
+    {
       "pattern": "^/api/safe/v1/admin/row-filter-policies(/|$)",
       "feature": "Row-filter policies"
     },

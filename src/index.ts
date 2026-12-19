@@ -429,3 +429,20 @@ export {
   type ObjectMetricKind,
   type ObjectMetricDraftInput,
 } from "./api/object-metric-authoring.js";
+
+export type {
+  DataPermissionLevel,
+  DataPermissionNamespace,
+  DataPermissionObjectMapping,
+  DataPermissionTemplate,
+  DataPermissionSelector,
+  DataPermissionBinding,
+  DataPermissionConfiguration,
+  DataPermissionDraft,
+  DataPermissionModel,
+  SaveDataPermissionDraftInput,
+  PublishDataPermissionInput,
+  PreviewDataPermissionInput,
+  DataPermissionPreview,
+  PublishedDataPermissions,
+} from "./api/data-permissions.js";
