@@ -87,4 +87,26 @@ describe("automatic data permission administration", () => {
     expect(previewInit.method).toBe("POST");
     expect(JSON.parse(String(previewInit.body))).toEqual(preview);
   });
+  it("validates the exact directed path and preserves the version", async () => {
+    const input = {
+      object_type_ref: "sales/customer",
+      property: "region_id",
+      type: "integer" as const,
+      path: {
+        start_object_type_id: "department",
+        start_property: "department_id",
+        start_type: "string" as const,
+        edges: [{ relation_type_id: "department_region", direction: "reverse" as const }],
+      },
+    };
+    const fetchMock = vi.fn(async () => Response.json({ version: "sha256:path" }));
+    vi.stubGlobal("fetch", fetchMock);
+    expect(await admin(ctx).dataPermissionValidateRelation(input)).toEqual({
+      version: "sha256:path",
+    });
+    const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect(new URL(url).pathname).toBe("/api/safe/v1/admin/data-permission/relation-model");
+    expect(init.method).toBe("POST");
+    expect(JSON.parse(String(init.body))).toEqual(input);
+  });
 });

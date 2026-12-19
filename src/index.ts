@@ -434,6 +434,8 @@ export type {
   DataPermissionLevel,
   DataPermissionNamespace,
   DataPermissionObjectMapping,
+  DataPermissionRelationPath,
+  ValidateDataPermissionRelationInput,
   DataPermissionTemplate,
   DataPermissionSelector,
   DataPermissionBinding,

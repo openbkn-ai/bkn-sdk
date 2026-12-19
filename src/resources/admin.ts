@@ -19,11 +19,13 @@ import {
   previewDataPermission,
   publishDataPermission,
   saveDataPermissionDraft,
+  validateDataPermissionRelation,
 } from "../api/data-permissions.js";
 import type {
   PreviewDataPermissionInput,
   PublishDataPermissionInput,
   SaveDataPermissionDraftInput,
+  ValidateDataPermissionRelationInput,
 } from "../api/data-permissions.js";
 import { getAuditLog, listAuditLogs } from "../api/observability-logs.js";
 import {
@@ -215,6 +217,8 @@ export function admin(ctx: RequestContext) {
       operations: string[],
     ) => setRolePermissionSafe(ctx, roleId, grant, { resourceType, resourceId, operations }),
 
+    dataPermissionValidateRelation: (input: ValidateDataPermissionRelationInput) =>
+      validateDataPermissionRelation(ctx, input),
     dataPermissionGetDraft: () => getDataPermissionDraft(ctx),
     dataPermissionGetPublished: () => getPublishedDataPermissions(ctx),
     dataPermissionGetModel: (objectTypeRef: string) => getDataPermissionModel(ctx, objectTypeRef),
