@@ -553,6 +553,38 @@ Read a snapshot first and carry its revision into apply/delete. Omit
     command
       .option("--body <json>", "JSON request")
       .option("--body-file <path>", "JSON request file");
+  dataPermission
+    .command("directory")
+    .description("List synchronized business systems, departments and position titles")
+    .option("--provider <id>", "identity provider")
+    .option("--system <key>", "business system")
+    .option("--offset <number>", "department offset", "0")
+    .option("--limit <number>", "department page size", "100")
+    .option("--include-organization-roots", "include departments across the selected organization")
+    .option("--include-positions", "include exact synchronized position titles")
+    .action(async (opts, cmd: Command) => {
+      printJson(
+        await clientFrom(cmd).admin.dataPermissionGetDirectory({
+          provider_id: opts.provider,
+          system_key: opts.system,
+          offset: Number(opts.offset),
+          limit: Number(opts.limit),
+          include_organization_roots: opts.includeOrganizationRoots,
+          include_positions: opts.includePositions,
+        }),
+        outputOptions(cmd),
+      );
+    });
+  permissionBody(
+    dataPermission.command("validate").description("Validate a proposed draft without saving it"),
+  ).action(async (opts, cmd: Command) => {
+    printJson(
+      await clientFrom(cmd).admin.dataPermissionValidateDraft(
+        readBody(opts) as SaveDataPermissionDraftInput,
+      ),
+      outputOptions(cmd),
+    );
+  });
   permissionBody(
     dataPermission
       .command("save-draft")
@@ -598,7 +630,7 @@ Read a snapshot first and carry its revision into apply/delete. Omit
     );
   });
   groupChildren(dataPermission, {
-    READ: ["draft", "published", "model", "preview", "relation-model"],
+    READ: ["draft", "published", "model", "preview", "relation-model", "directory", "validate"],
     WRITE: ["save-draft", "publish"],
   });
 

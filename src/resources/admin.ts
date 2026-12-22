@@ -13,12 +13,14 @@ import type {
   UpdateUserInput,
 } from "../api/admin.js";
 import {
+  getDataPermissionDirectory,
   getDataPermissionDraft,
   getDataPermissionModel,
   getPublishedDataPermissions,
   previewDataPermission,
   publishDataPermission,
   saveDataPermissionDraft,
+  validateDataPermissionDraft,
   validateDataPermissionRelation,
 } from "../api/data-permissions.js";
 import type {
@@ -219,6 +221,10 @@ export function admin(ctx: RequestContext) {
 
     dataPermissionValidateRelation: (input: ValidateDataPermissionRelationInput) =>
       validateDataPermissionRelation(ctx, input),
+    dataPermissionValidateDraft: (input: SaveDataPermissionDraftInput) =>
+      validateDataPermissionDraft(ctx, input),
+    dataPermissionGetDirectory: (query?: Parameters<typeof getDataPermissionDirectory>[1]) =>
+      getDataPermissionDirectory(ctx, query),
     dataPermissionGetDraft: () => getDataPermissionDraft(ctx),
     dataPermissionGetPublished: () => getPublishedDataPermissions(ctx),
     dataPermissionGetModel: (objectTypeRef: string) => getDataPermissionModel(ctx, objectTypeRef),
