@@ -87,6 +87,45 @@ describe("automatic data permission administration", () => {
     expect(previewInit.method).toBe("POST");
     expect(JSON.parse(String(previewInit.body))).toEqual(preview);
   });
+  it("validates a draft without writing the configuration", async () => {
+    const input = {
+      expected_draft_revision: 4,
+      configuration: { objects: [], templates: [], bindings: [] },
+    };
+    const fetchMock = vi.fn(async () => Response.json({ valid: true }));
+    vi.stubGlobal("fetch", fetchMock);
+    expect(await admin(ctx).dataPermissionValidateDraft(input)).toEqual({ valid: true });
+    const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect(new URL(url).pathname).toBe("/api/safe/v1/admin/data-permission/validate");
+    expect(init.method).toBe("POST");
+    expect(JSON.parse(String(init.body))).toEqual(input);
+  });
+
+  it("preserves directory paging and optional source filters", async () => {
+    const fetchMock = vi.fn(async () =>
+      Response.json({ providers: [], departments: [], total: 0 }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    await admin(ctx).dataPermissionGetDirectory({
+      provider_id: "provider",
+      system_key: "erp",
+      offset: 0,
+      limit: 20,
+      include_positions: true,
+    });
+    const [rawUrl, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    const url = new URL(rawUrl);
+    expect(url.pathname).toBe("/api/safe/v1/admin/data-permission/directory");
+    expect(init.method).toBe("GET");
+    expect(Object.fromEntries(url.searchParams)).toEqual({
+      provider_id: "provider",
+      system_key: "erp",
+      offset: "0",
+      limit: "20",
+      include_positions: "true",
+    });
+  });
+
   it("validates the exact directed path and preserves the version", async () => {
     const input = {
       object_type_ref: "sales/customer",
