@@ -40,7 +40,11 @@ export interface DataPermissionObjectMapping {
   column_managed: boolean;
   namespace: DataPermissionNamespace;
   mixed_source?: boolean;
-  namespace_filters?: Array<{ property: string; type: "string" | "integer"; value: string }>;
+  namespace_filters?: Array<{
+    property: string;
+    type: "string" | "integer";
+    value: string;
+  }>;
   dimensions: Record<
     string,
     {
@@ -60,10 +64,13 @@ export interface DataPermissionObjectMapping {
   property_categories: Record<string, string>;
 }
 
+export type DataPermissionBaseOperation = "view_detail" | "query_data" | "modify" | "delete";
+
 export interface DataPermissionTemplate {
   id: string;
   name: string;
   stopped?: boolean;
+  base_operations?: DataPermissionBaseOperation[];
   rows?: {
     all_data?: boolean;
     groups?: Array<
@@ -84,7 +91,7 @@ export interface DataPermissionTemplate {
 }
 
 export interface DataPermissionSelector {
-  type: "user" | "role" | "department" | "organization";
+  type: "user" | "role" | "department" | "organization" | "position";
   id: string;
   descendants?: boolean;
 }
@@ -124,9 +131,13 @@ export interface DataPermissionModel {
   model_version?: string;
   properties: Record<
     string,
-    { display_name: string; type: "string" | "integer" | "boolean"; exact_filterable: boolean }
+    {
+      display_name: string;
+      type: "string" | "integer" | "boolean";
+      exact_filterable: boolean;
+    }
   >;
-  all_properties?: Record<string, { type: string; maskable: boolean }>;
+  all_properties?: Record<string, { display_name?: string; type: string; maskable: boolean }>;
 }
 
 export interface SaveDataPermissionDraftInput {
@@ -137,7 +148,11 @@ export interface SaveDataPermissionDraftInput {
 export interface PublishDataPermissionInput {
   expected_draft_revision: number;
   expected_published_revision: number;
-  releases?: Array<{ object_type_ref: string; rows: boolean; columns: boolean }>;
+  releases?: Array<{
+    object_type_ref: string;
+    rows: boolean;
+    columns: boolean;
+  }>;
 }
 
 export interface PreviewDataPermissionInput {
@@ -149,10 +164,21 @@ export interface PreviewDataPermissionInput {
 export interface DataPermissionPreview {
   sources?: {
     namespace: DataPermissionNamespace;
+    department_ids?: string[];
+    organization_ids?: string[];
+    positions?: string[];
+    diagnostics?: Array<{
+      code: string;
+      template_name?: string;
+      binding_id?: string;
+      subject_type?: string;
+      subject_id?: string;
+    }>;
     matches: Array<{
       template_id: string;
       template_name: string;
       binding_id: string;
+      base_rule?: boolean;
       row_rule: boolean;
       column_rule: boolean;
       department_ids?: string[];
@@ -160,6 +186,7 @@ export interface DataPermissionPreview {
     }>;
   };
   draft_revision: number;
+  base_operations?: DataPermissionBaseOperation[];
   rows: Array<{
     ObjectTypeRef: string;
     Plan: { Predicate: unknown };
@@ -167,7 +194,11 @@ export interface DataPermissionPreview {
   }>;
   columns: Array<{
     object_type_ref: string;
-    properties: Array<{ name: string; level: DataPermissionLevel; source: string }>;
+    properties: Array<{
+      name: string;
+      level: DataPermissionLevel;
+      source: string;
+    }>;
   }>;
 }
 
@@ -185,7 +216,9 @@ export function getDataPermissionModel(
   ctx: RequestContext,
   objectTypeRef: string,
 ): Promise<DataPermissionModel> {
-  return request(ctx, `${ROOT}/model`, { query: { object_type_ref: objectTypeRef } });
+  return request(ctx, `${ROOT}/model`, {
+    query: { object_type_ref: objectTypeRef },
+  });
 }
 
 export function saveDataPermissionDraft(
@@ -217,4 +250,44 @@ export function validateDataPermissionRelation(
     method: "POST",
     body: input,
   });
+}
+
+export interface DataPermissionDirectory {
+  providers: Array<{
+    provider_id: string;
+    provider_name: string;
+    organization: string;
+    last_success_at?: string | null;
+    last_error_code?: string;
+    systems: Array<{ system_key: string; system_name: string }>;
+  }>;
+  departments: Array<{
+    id: string;
+    parent_id?: string;
+    name: string;
+    path: string;
+    external_dept_id: string;
+    system_key: string;
+  }>;
+  total: number;
+  positions?: string[];
+}
+export function validateDataPermissionDraft(
+  ctx: RequestContext,
+  input: SaveDataPermissionDraftInput,
+): Promise<{ valid: boolean }> {
+  return request(ctx, `${ROOT}/validate`, { method: "POST", body: input });
+}
+export function getDataPermissionDirectory(
+  ctx: RequestContext,
+  query: {
+    provider_id?: string;
+    system_key?: string;
+    offset?: number;
+    limit?: number;
+    include_organization_roots?: boolean;
+    include_positions?: boolean;
+  } = {},
+): Promise<DataPermissionDirectory> {
+  return request(ctx, `${ROOT}/directory`, { query });
 }

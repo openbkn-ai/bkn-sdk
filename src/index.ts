@@ -432,6 +432,7 @@ export {
 
 export type {
   DataPermissionLevel,
+  DataPermissionBaseOperation,
   DataPermissionNamespace,
   DataPermissionObjectMapping,
   DataPermissionRelationPath,
@@ -441,6 +442,7 @@ export type {
   DataPermissionBinding,
   DataPermissionConfiguration,
   DataPermissionDraft,
+  DataPermissionDirectory,
   DataPermissionModel,
   SaveDataPermissionDraftInput,
   PublishDataPermissionInput,
