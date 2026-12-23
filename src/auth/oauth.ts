@@ -106,6 +106,9 @@ function mergeCookies(existing: string, res: Response): string {
   return [...map.entries()].map(([k, v]) => `${k}=${v}`).join("; ");
 }
 
+/** Long enough for a slow platform; other processes may be waiting for the result. */
+const REFRESH_TIMEOUT_MS = 30_000;
+
 /** Exchange a refresh token for a fresh access token (public client, no secret). */
 export async function refreshAccessToken(
   baseUrl: string,
@@ -125,6 +128,7 @@ export async function refreshAccessToken(
       refresh_token: refreshToken,
       client_id: clientId,
     }).toString(),
+    signal: AbortSignal.timeout(REFRESH_TIMEOUT_MS),
   });
   if (!res.ok) {
     throw new Error(
