@@ -6,8 +6,8 @@
  * Interactive browser/password OAuth lives in `auth/oauth.ts` and is persisted
  * here via `attachToken`.
  */
-import { type JwtClaims, decodeJwt, tokenExpiresAtMs } from "../auth/jwt.js";
-import { refreshAccessToken } from "../auth/oauth.js";
+import { EXPIRY_SKEW_MS, type JwtClaims, decodeJwt, tokenExpiresAtMs } from "../auth/jwt.js";
+import { renewSavedLogin } from "../auth/renew.js";
 import {
   type PlatformUser,
   type TokenConfig,
@@ -150,7 +150,7 @@ export async function currentTokenFresh(
   const baseUrl = activePlatform();
   const userId = baseUrl ? targetUser(baseUrl, opts.user) : undefined;
   const token = baseUrl ? readToken(baseUrl, userId) : undefined;
-  if (!baseUrl || !token) {
+  if (!baseUrl || !userId || !token) {
     throw new InputError("Not logged in. Run `openbkn auth login <url> --token <t>`.");
   }
   // Refresh unless we can positively prove the token is still valid: its expiry
@@ -160,28 +160,17 @@ export async function currentTokenFresh(
   // recover it.
   const expiresAt = tokenExpiresAtMs(token.accessToken, token.expiresAt);
   const expired = expiresAt !== undefined && expiresAt < Date.now();
-  const needsRefresh = expiresAt === undefined || expiresAt - Date.now() < 60_000;
+  const needsRefresh = expiresAt === undefined || expiresAt - Date.now() < EXPIRY_SKEW_MS;
   // Refreshing rotates the stored credential, which `--dry-run` promises not to
   // do. Hand back what is stored, exactly as `--no-refresh` would.
   if (token.refreshToken && needsRefresh && !isDryRun()) {
     try {
-      const t = await refreshAccessToken(
+      const t = await renewSavedLogin(
         baseUrl,
-        token.refreshToken,
-        undefined,
+        userId,
+        token.accessToken,
         // A self-signed platform logged in with `-k` must not need it again here.
         opts.insecure ?? token.tlsInsecure,
-      );
-      writeToken(
-        baseUrl,
-        {
-          ...token,
-          accessToken: t.accessToken,
-          refreshToken: t.refreshToken ?? token.refreshToken,
-          idToken: t.idToken ?? token.idToken,
-          expiresAt: t.expiresAt,
-        },
-        { setActive: !opts.user },
       );
       return t.accessToken;
     } catch (e) {

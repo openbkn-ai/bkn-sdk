@@ -31,6 +31,9 @@ export function isExpired(claims: JwtClaims | undefined, nowMs = Date.now()): bo
   return claims?.exp !== undefined && claims.exp * 1000 < nowMs;
 }
 
+/** Renew this long before expiry, so a token cannot lapse between check and use. */
+export const EXPIRY_SKEW_MS = 60_000;
+
 /**
  * When an access token expires, in epoch ms: its own `exp` if it is a JWT,
  * else the `expiresAt` its grant reported. `undefined` means unknown — an
