@@ -3,6 +3,7 @@
 
 import type { RequestInitEx } from "../api/http.js";
 import {
+  type ConstructionAssistantExecutionInput,
   constructionRequest,
   projectSegment,
   streamConstructionAssistant,
@@ -284,13 +285,7 @@ export interface ConstructionAssistantInput {
   source_context?: { round: number; source_ids: string[] };
 }
 
-export interface ConstructionAssistantExecutionInput {
-  conversation_id?: string;
-  client_request_id: string;
-  message: string;
-  model_id?: string;
-  section?: string;
-}
+export type { ConstructionAssistantExecutionInput } from "../api/project-construction.js";
 
 export interface ConstructionAssistantPlanInput {
   conversation_id: string;

@@ -44,11 +44,19 @@ export interface ConstructionAssistantStreamOptions {
   onEvent?: (event: ConstructionAssistantEvent) => void;
 }
 
+export interface ConstructionAssistantExecutionInput {
+  conversation_id?: string;
+  client_request_id: string;
+  message: string;
+  model_id?: string;
+  section?: string;
+}
+
 /** Follow the project's SSE execution through its terminal event. */
 export async function streamConstructionAssistant(
   ctx: RequestContext,
   path: string,
-  body: unknown,
+  body: ConstructionAssistantExecutionInput,
   options: ConstructionAssistantStreamOptions = {},
 ): Promise<{ conversation_id: string; answer: string }> {
   const url = new URL(ctx.baseUrl + BASE + path);
@@ -82,7 +90,10 @@ export async function streamConstructionAssistant(
     );
     if (!response.ok)
       throw new HttpError(response.status, response.statusText, await response.text());
-    const conversationId = response.headers.get("X-Assistant-Conversation-ID");
+    // A resumed conversation keeps its requested ID. Browser transports may
+    // hide the custom response header even when the server sends it.
+    const conversationId =
+      response.headers.get("X-Assistant-Conversation-ID") || body.conversation_id;
     if (!response.body || !response.headers.get("content-type")?.includes("text/event-stream")) {
       throw new Error("Expected a project assistant event stream.");
     }
@@ -132,8 +143,13 @@ export async function streamConstructionAssistant(
       await reader.cancel().catch(() => {});
       reader.releaseLock();
     }
-    if (!completed || answer === undefined || !conversationId) {
+    if (!completed || answer === undefined) {
       throw new Error("Project assistant stream ended before the answer was saved.");
+    }
+    if (!conversationId) {
+      throw new Error(
+        "Project assistant completed, but the response did not expose its conversation ID.",
+      );
     }
     return { conversation_id: conversationId, answer };
   } finally {

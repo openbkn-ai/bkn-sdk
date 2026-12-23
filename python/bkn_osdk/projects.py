@@ -106,9 +106,7 @@ class ConstructionProject:
     def semantic_understanding(self) -> dict[str, Any]:
         return self._read("/semantic-understanding")
 
-    def concepts(
-        self, *, base_id: int | None = None, file_id: int | None = None
-    ) -> dict[str, Any]:
+    def concepts(self, *, base_id: int | None = None, file_id: int | None = None) -> dict[str, Any]:
         if (base_id is None) != (file_id is None):
             raise InputError("Supply base_id and file_id together, or omit both.")
         return self._read("/concepts", base_id=base_id, file_id=file_id)

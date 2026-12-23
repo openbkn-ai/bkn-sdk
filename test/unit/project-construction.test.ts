@@ -227,6 +227,33 @@ it("consumes a project assistant SSE response only through a successful terminal
   await expect(item.startAssistantExecution(body)).rejects.toThrow("before the answer was saved");
 });
 
+it("uses the requested conversation ID when a resumed assistant stream hides the header", async () => {
+  const stream = (conversationId?: string) =>
+    new Response(
+      'event: result\ndata: {"content":{"answer":"Saved"}}\n\nevent: terminal\ndata: {"status":"succeeded"}\n\n',
+      {
+        headers: {
+          "content-type": "text/event-stream",
+          ...(conversationId ? { "X-Assistant-Conversation-ID": conversationId } : {}),
+        },
+      },
+    );
+  const calls = stub(stream(), stream("server-id"), stream());
+  const body = { client_request_id: "r-1", message: "Hello", conversation_id: "existing" };
+  await expect(item.startAssistantExecution(body)).resolves.toEqual({
+    conversation_id: "existing",
+    answer: "Saved",
+  });
+  await expect(item.startAssistantExecution(body)).resolves.toEqual({
+    conversation_id: "server-id",
+    answer: "Saved",
+  });
+  await expect(
+    item.startAssistantExecution({ client_request_id: "r-2", message: "Hello" }),
+  ).rejects.toThrow("completed, but the response did not expose its conversation ID");
+  expect(calls).toHaveLength(3);
+});
+
 it("exposes Workshop analyses using the published revision and copy contract", async () => {
   const workshop = clientForContext(ctx).workshop;
   const calls = stub(...Array.from({ length: 6 }, () => json("{}")));

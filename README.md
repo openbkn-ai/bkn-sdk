@@ -395,6 +395,12 @@ file concepts after completion. Use `changeFilePurposes` with the explicitly
 confirmed purpose and current project timestamp. `bkn.knowledgeBase` lists the datasets, documents, connections and
 sources visible to the authenticated caller.
 
+**0.3.0 preview migration.** Users of earlier 0.3.0 development builds must
+handle the workflow returned by `extractFileConcepts`, use
+`changeFilePurposes` in place of the retired `suggestFilePurposes`, and supply
+`"concepts"` or `"instances"` for `file_extraction` when selecting an extraction
+workflow. These construction methods were introduced after the 0.2.2 release.
+
 Enterprise clients can use `bkn.workshop.listNetworkAnalyses(knId, { kind: ["graph"] })`
 and `getAnalysis`, `createAnalysis`, `updateAnalysis`, `copyAnalysis` and other
 analysis operations. Graph updates include the read revision and explicitly

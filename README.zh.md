@@ -323,6 +323,11 @@ BKN SDK 是 OpenBKN 项目的一部分，采用 **Apache License, Version 2.0**�
 文件用途由 `changeFilePurposes` 接收明确确认的用途及当前项目更新时间。
 `bkn.knowledgeBase` 可列出知识库、文档、连接及来源。
 
+**0.3.0 预发布版迁移说明。** 已使用早期 0.3.0 开发构建的调用方需处理
+`extractFileConcepts` 返回的工作流，使用 `changeFilePurposes` 替代已退役的
+`suggestFilePurposes`，选择抽取工作流时将 `file_extraction` 设置为
+`"concepts"` 或 `"instances"`。以上项目构建方法均在 0.2.2 正式版发布后引入。
+
 企业版及以上可通过 `bkn.workshop.listNetworkAnalyses(knId, { kind: ["graph"] })`
 列出图谱探索画布，并通过 `getAnalysis`、`createAnalysis`、`updateAnalysis`、
 `copyAnalysis` 等接口进行管理。更新画布时传入已读取的修订号，并根据需要显式保留
