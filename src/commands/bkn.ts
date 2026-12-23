@@ -581,6 +581,11 @@ Restart from the first page if pagination began with the old implicit mode.
   bkn
     .command("create <name>")
     .description("Create an (empty) knowledge network")
+    .option(
+      "--mcp-ignore-local-index <boolean>",
+      "read exact MCP instance queries from their sources",
+      oneOf("--mcp-ignore-local-index", ["true", "false"]),
+    )
     .option("--branch <b>", "branch, sent in both the query and the body", "main")
     .option(
       "--import-mode <mode>",
@@ -599,6 +604,10 @@ Restart from the first page if pagination began with the old implicit mode.
           name,
           ...writeModes(opts),
           bindingPolicy: opts.bindingPolicy,
+          mcpIgnoreLocalIndex:
+            opts.mcpIgnoreLocalIndex === undefined
+              ? undefined
+              : opts.mcpIgnoreLocalIndex === "true",
         }),
         outputOptions(cmd),
       );

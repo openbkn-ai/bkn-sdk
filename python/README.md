@@ -532,8 +532,9 @@ candidate = project.draft()
 delivery = project.delivery()
 ```
 
-The project reader also exposes source changes, workflow history, rounds, and
-assistant conversations. Project administration and workflow writes use the
+The project reader also exposes source changes, workflow history, rounds,
+task progress and issues, semantic understanding, concepts, assistant plans and
+conversations. Project administration and workflow writes use the
 TypeScript SDK or an explicit HTTP request.
 
 ### Features of a higher edition

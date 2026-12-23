@@ -120,3 +120,137 @@ it("requires explicit deletion and preserves conversation identifiers and revisi
   expect(calls[1]?.[1].body).toBe('{"name":"Sales"}');
   expect(() => project.forProject("..")).toThrow("valid identifier");
 });
+
+it("submits explicit source selection to the scoped endpoint, and extracts concepts by workflow", async () => {
+  const file = { base_id: 5n, file_id: 9007199254740993n, content_version_id: "37" };
+  const calls = stub(
+    json("{}"),
+    json('{"round":2,"draft_revision":9007199254740993}'),
+    json("{}"),
+    json("{}"),
+  );
+  await item.startScopedWorkflow({ ...draft, table_ids: ["table-1"], file_refs: [file] });
+  await item.extractFileConcepts(file);
+  await item.stopWorkflow("workflow-1");
+  await expect(item.suggestFilePurposes(file)).rejects.toThrow("retired");
+  expect(calls.map(([url, init]) => [url.pathname, init.method])).toEqual([
+    [`${path}/projects/project-1/workflow/scoped`, "POST"],
+    [`${path}/projects/project-1`, "GET"],
+    [`${path}/projects/project-1/workflow`, "POST"],
+    [`${path}/projects/project-1/workflow/stop`, "POST"],
+  ]);
+  expect(calls[0]?.[1].body).toBe(
+    '{"round":2,"draft_revision":9007199254740993,"table_ids":["table-1"],"file_refs":[{"base_id":5,"file_id":9007199254740993,"content_version_id":"37"}]}',
+  );
+  expect(calls[2]?.[1].body).toBe(
+    '{"round":2,"draft_revision":9007199254740993,"file_refs":[{"base_id":5,"file_id":9007199254740993,"content_version_id":"37"}],"file_extraction":"concepts"}',
+  );
+});
+
+it("uses the current task, issue, concept and confirmation routes", async () => {
+  const calls = stub(...Array.from({ length: 12 }, () => json("{}")));
+  await item.listTasks({ cursor: "next", has_problems: false });
+  await item.getTask("task/1");
+  await item.listTaskItems("task/1", { offset: 0, limit: 5 });
+  await item.applyIssueAction("issue-1", {
+    action: "retry_task",
+    issue_revision: draft.draft_revision,
+    request_key: "request-1",
+  });
+  await item.retryTask("task/1");
+  await item.startSemanticUnderstandingBatch(["r1", "r2"]);
+  await item.changeFilePurposes({
+    files: [{ base_id: 1, file_id: 2 }],
+    target_purpose: "guidance",
+    updated_at: draft.draft_revision,
+  });
+  await item.saveConceptCorrections({
+    revision: 0,
+    corrections: [{ kind: "object", name: "Order", action: "confirm" }],
+  });
+  await item.undoConceptCorrection("object:a/b", draft.draft_revision);
+  await item.unlockConcepts(0);
+  await item.prepareAssistantPlan({
+    conversation_id: "c",
+    client_request_id: "r",
+    operation: "workflow:build",
+    scope_mode: "selected",
+    table_ids: ["r1"],
+  });
+  await item.executeAssistantPlan("plan-1");
+  const base = `${path}/projects/project-1`;
+  expect(calls.map(([url, init]) => [url.pathname, init.method])).toEqual([
+    [`${base}/tasks`, "GET"],
+    [`${base}/tasks/task%2F1`, "GET"],
+    [`${base}/tasks/task%2F1/items`, "GET"],
+    [`${base}/issues/issue-1/actions`, "POST"],
+    [`${base}/tasks/task%2F1/retry`, "POST"],
+    [`${base}/semantic-understanding/batch`, "POST"],
+    [`${base}/file-purposes`, "POST"],
+    [`${base}/concept-corrections`, "POST"],
+    [`${base}/concept-corrections/object%3Aa%2Fb`, "DELETE"],
+    [`${base}/concept-lock`, "DELETE"],
+    [`${base}/assistant/plans`, "POST"],
+    [`${base}/assistant/plans/plan-1/execute`, "POST"],
+  ]);
+  expect(calls[0]?.[0].searchParams.get("has_problems")).toBe("false");
+  expect(calls[3]?.[1].body).toContain('"issue_revision":9007199254740993');
+  expect(calls[6]?.[1].body).toContain('"updated_at":9007199254740993');
+  expect(calls[8]?.[0].searchParams.get("revision")).toBe("9007199254740993");
+  expect(calls[9]?.[0].searchParams.get("revision")).toBe("0");
+  expect(calls[11]?.[1].body).toBeUndefined();
+});
+
+it("consumes a project assistant SSE response only through a successful terminal event", async () => {
+  const stream = (terminal: string) =>
+    new Response(
+      `event: token\ndata: {"content":"Hello"}\n\nevent: result\ndata: {"content":{"answer":"Hello"}}\n\n${terminal}`,
+      { headers: { "content-type": "text/event-stream", "X-Assistant-Conversation-ID": "c-1" } },
+    );
+  const calls = stub(
+    stream('event: terminal\ndata: {"status":"succeeded"}\n\n'),
+    stream(
+      'event: terminal\ndata: {"status":"failed","error":{"detail":"Answer could not be saved"}}\n\n',
+    ),
+    stream(""),
+  );
+  const body = { client_request_id: "r-1", message: "Hello" };
+  const onEvent = vi.fn();
+  await expect(item.startAssistantExecution(body, { onEvent })).resolves.toEqual({
+    conversation_id: "c-1",
+    answer: "Hello",
+  });
+  expect(onEvent.mock.calls.map(([event]) => event.event)).toEqual(["token", "result", "terminal"]);
+  expect(calls[0]?.[0].pathname).toBe(`${path}/projects/project-1/assistant/executions`);
+  expect(new Headers(calls[0]?.[1].headers).get("accept")).toBe("text/event-stream");
+  await expect(item.startAssistantExecution(body)).rejects.toThrow("Answer could not be saved");
+  await expect(item.startAssistantExecution(body)).rejects.toThrow("before the answer was saved");
+});
+
+it("exposes Workshop analyses using the published revision and copy contract", async () => {
+  const workshop = clientForContext(ctx).workshop;
+  const calls = stub(...Array.from({ length: 6 }, () => json("{}")));
+  await workshop.listAnalyses({ kind: ["graph", "analysis"], scope: "mine" });
+  await workshop.createAnalysis(
+    "kn-1",
+    { name: "Graph", kind: "graph", definition: {} },
+    "create-1",
+  );
+  await workshop.getAnalysis("a-1", false);
+  await workshop.updateAnalysis("a-1", { revision: 2, definition: {}, keep_hidden: ["hidden-1"] });
+  await workshop.copyAnalysis("a-1", "Copy", "copy-1");
+  await workshop.setAnalysisSharing("a-1", "");
+  expect(calls.map(([url, init]) => [url.pathname, init.method])).toEqual([
+    ["/api/workshop/v1/analyses", "GET"],
+    ["/api/workshop/v1/kns/kn-1/analyses", "POST"],
+    ["/api/workshop/v1/analyses/a-1", "GET"],
+    ["/api/workshop/v1/analyses/a-1", "PUT"],
+    ["/api/workshop/v1/analyses/a-1:copy", "POST"],
+    ["/api/workshop/v1/analyses/a-1/sharing", "PUT"],
+  ]);
+  expect(calls[0]?.[0].searchParams.getAll("kind")).toEqual(["graph", "analysis"]);
+  expect(calls[2]?.[0].searchParams.get("definition")).toBe("false");
+  expect(calls[3]?.[1].body).toContain('"keep_hidden":["hidden-1"]');
+  expect(new Headers(calls[4]?.[1].headers).get("idempotency-key")).toBe("copy-1");
+  expect(calls[5]?.[1].body).toBe('{"managed_by":""}');
+});

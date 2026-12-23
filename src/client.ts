@@ -20,6 +20,7 @@ import { skills } from "./resources/skills.js";
 import { toolboxes } from "./resources/toolboxes.js";
 import { trace } from "./resources/trace.js";
 import { vega } from "./resources/vega.js";
+import { workshop } from "./resources/workshop.js";
 /**
  * createClient — the primary entry for SDK consumers.
  *
@@ -57,6 +58,7 @@ export interface BknClient {
   readonly notifications: ReturnType<typeof notifications>;
   readonly vega: ReturnType<typeof vega>;
   readonly platform: ReturnType<typeof platform>;
+  readonly workshop: ReturnType<typeof workshop>;
   /** Raw API passthrough (the `call` escape hatch). */
   call(path: string, opts?: RawCallOptions): Promise<RawCallResult>;
 }
@@ -119,6 +121,7 @@ export function clientForContext(ctx: RequestContext): BknClient {
     notifications: notifications(ctx),
     vega: vega(ctx),
     platform: platform(ctx),
+    workshop: workshop(ctx),
     call: (path, callOpts) => rawCall(ctx, path, callOpts),
   };
 }

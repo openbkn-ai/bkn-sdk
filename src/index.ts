@@ -402,24 +402,47 @@ export type {
 } from "./resources/documents.js";
 export type {
   ConstructionAssistantInput,
+  ConstructionAssistantExecutionInput,
+  ConstructionAssistantPlan,
+  ConstructionAssistantPlanInput,
   ConstructionBuildInput,
   ConstructionConfiguration,
+  ConstructionConceptCorrection,
   ConstructionDelivery,
   ConstructionDimension,
   ConstructionDimensionInput,
   ConstructionFileRef,
+  ConstructionIssueAction,
   ConstructionModel,
+  ConstructionModelBudget,
   ConstructionPackage,
   ConstructionProject,
   ConstructionProjectListQuery,
   ConstructionPublishInput,
   ConstructionRelease,
   ConstructionScenarios,
+  ConstructionScopedWorkflowInput,
+  ConstructionTask,
+  ConstructionTaskListQuery,
+  ConstructionTaskPage,
   ConstructionValidationInput,
   ConstructionWorkflow,
   ConstructionWorkflowInput,
   CreateConstructionProject,
 } from "./resources/project-construction.js";
+export type {
+  ConstructionAssistantEvent,
+  ConstructionAssistantStreamOptions,
+} from "./api/project-construction.js";
+export type {
+  AnalysisInput,
+  AnalysisKind,
+  AnalysisList,
+  AnalysisListOptions,
+  AnalysisResult,
+  GraphAnalysis,
+  UpdateAnalysisInput,
+} from "./api/workshop.js";
 export type { ActionTypeList, KnReadOptions } from "./api/knowledge-networks.js";
 
 export type * from "./api/object-metric-definition.js";

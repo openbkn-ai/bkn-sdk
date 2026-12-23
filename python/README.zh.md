@@ -368,7 +368,8 @@ candidate = project.draft()
 delivery = project.delivery()
 ```
 
-项目读取入口还支持来源变更、构建历史、交付轮次和助手会话。
+项目读取入口还支持来源变更、构建历史、交付轮次、任务进度和问题、语义理解、
+概念表、助手方案和会话。
 项目配置、构建和发布等写操作使用 TypeScript SDK 或显式 HTTP 请求。
 
 ### 更高版本的功能

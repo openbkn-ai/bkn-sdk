@@ -1220,8 +1220,9 @@ export interface QueryResourceOptions {
    */
   binaryMode?: "metadata" | "content";
   /**
-   * Skip an available local index and read the table's source directly. Table
-   * resources only; initial request only — never sent with `cursor`.
+   * Read from the source where supported. Dataset-backed derived views use
+   * the Dataset's primary storage regardless of this setting.
+   * Initial request only — never sent with `cursor`.
    */
   ignoreLocalIndex?: boolean;
   filterCondition?: Record<string, unknown>;

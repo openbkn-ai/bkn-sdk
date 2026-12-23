@@ -377,7 +377,12 @@ console.log(current.round, current.draft_revision, delivery.can_publish);
 
 The project resource covers configuration and source changes, workflow progress,
 file extraction, candidate models, validation, publication and assistant
-history. For revision-bound operations, use the latest project's `round` and
+history. Use `startScopedWorkflow` for an explicit table/file selection and
+`startWorkflow` for the standard workflow. Read progress via `listTasks`,
+`getTaskProgress` and `getTask`; issue actions and retries are explicit.
+Use `startAssistantExecution` to consume assistant SSE events and
+`prepareAssistantPlan` / `executeAssistantPlan` to confirm an operation.
+For revision-bound operations, use the latest project's `round` and
 `draft_revision`. Validation results are advisory. Read delivery state and
 review its warnings before calling `publish` with release notes. If the result
 is pending, inspect delivery state before calling `retryPublication`.
@@ -385,8 +390,19 @@ is pending, inspect delivery state before calling `retryPublication`.
 `bkn.project.modelExtractions(projectId)` is deprecated and applies to the
 legacy v0.2.x service. On construction deployments, use `extractFileConcepts`,
 `buildFileModel` and `buildFileInstances` with the source's pinned content
-version. `bkn.knowledgeBase` lists the datasets, documents, connections and
+version. Concept extraction returns an accepted workflow; read its progress and
+file concepts after completion. Use `changeFilePurposes` with the explicitly
+confirmed purpose and current project timestamp. `bkn.knowledgeBase` lists the datasets, documents, connections and
 sources visible to the authenticated caller.
+
+Enterprise clients can use `bkn.workshop.listNetworkAnalyses(knId, { kind: ["graph"] })`
+and `getAnalysis`, `createAnalysis`, `updateAnalysis`, `copyAnalysis` and other
+analysis operations. Graph updates include the read revision and explicitly
+preserve hidden nodes and aggregates when required by the platform.
+
+Create a knowledge network with `mcpIgnoreLocalIndex: true` to select source
+reads for exact MCP instance queries. The CLI accepts
+`openbkn bkn create <name> --mcp-ignore-local-index true`.
 
 ## Develop
 
