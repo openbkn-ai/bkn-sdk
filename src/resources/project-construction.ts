@@ -2,8 +2,14 @@
 // Licensed under the Apache License, Version 2.0. See the LICENSE file in the project root.
 
 import type { RequestInitEx } from "../api/http.js";
-import { constructionRequest, projectSegment } from "../api/project-construction.js";
+import {
+  type ConstructionAssistantExecutionInput,
+  constructionRequest,
+  projectSegment,
+  streamConstructionAssistant,
+} from "../api/project-construction.js";
 import type { RequestContext } from "../types.js";
+import { InputError } from "../utils/errors.js";
 
 type Integer = number | bigint;
 type ProjectData = Record<string, unknown>;
@@ -110,10 +116,28 @@ type CapabilityInput = DraftRef & {
   action?: { object_id: string; name: string; intent: string; tool_revision: string };
 };
 
-export interface ConstructionWorkflowInput extends DraftRef {
+export interface ConstructionModelBudget {
+  max_agent_tasks?: Integer;
+  max_tokens?: Integer;
+}
+
+export interface ConstructionScopedWorkflowInput extends DraftRef {
   table_ids?: string[];
   file_refs?: ConstructionFileRef[];
-  file_extraction?: string;
+  model_budget?: ConstructionModelBudget;
+  retry_of?: string;
+  wait_for_parsing?: boolean;
+}
+
+export interface ConstructionWorkflowInput extends ConstructionScopedWorkflowInput {
+  file_extraction?: "concepts" | "instances";
+  draft_update?: boolean;
+  drop_objects?: string[];
+  concept_notes?: string;
+  full_concept_extraction?: boolean;
+  refresh_instances?: boolean;
+  opinion?: string;
+  delegate_concept_reads?: boolean;
   tables_only?: boolean;
   fill_gaps?: boolean;
   relations_only?: boolean;
@@ -132,6 +156,57 @@ export interface ConstructionWorkflow extends ProjectData {
   status: string;
   round: number;
   draft_revision: Integer;
+}
+
+export interface ConstructionTask extends ProjectData {
+  id: string;
+  kind: string;
+  scope: string;
+  round: number;
+  draft_revision: Integer;
+  status: string;
+  started_at: Integer;
+}
+
+export interface ConstructionTaskListQuery {
+  cursor?: string;
+  limit?: number;
+  operation?: string;
+  status?: "queued" | "running" | "ready" | "attention" | "cancelled";
+  round?: number;
+  keyword?: string;
+  has_problems?: boolean;
+}
+
+export interface ConstructionTaskPage {
+  entries: ConstructionTask[];
+  total: number;
+  active_count: number;
+  rounds: number[];
+  next_cursor: string;
+}
+
+export interface ConstructionIssueAction {
+  action: string;
+  issue_revision: Integer;
+  request_key: string;
+  source_object_id?: string;
+  reason?: string;
+  run_ids?: string[];
+  confirm_unsubmitted?: boolean;
+}
+
+export interface ConstructionConceptCorrection {
+  kind: "object" | "relation";
+  name: string;
+  action: "rename" | "merge" | "downgrade" | "delete" | "confirm" | "add" | "edit_relation";
+  concept_id?: string;
+  target_concept_id?: string;
+  target?: string;
+  target_type_id?: string;
+  definition?: string;
+  relation?: ProjectData;
+  evidence?: ProjectData[];
 }
 
 export interface ConstructionModel extends ProjectData {
@@ -210,6 +285,31 @@ export interface ConstructionAssistantInput {
   source_context?: { round: number; source_ids: string[] };
 }
 
+export type { ConstructionAssistantExecutionInput } from "../api/project-construction.js";
+
+export interface ConstructionAssistantPlanInput {
+  conversation_id: string;
+  client_request_id: string;
+  operation: string;
+  parameters?: ProjectData;
+  scope_mode?: "all" | "selected";
+  table_ids?: string[];
+  file_refs?: ConstructionFileRef[];
+  opinion?: string;
+  concept_notes?: string;
+  full_concept_extraction?: boolean;
+  wait_for_parsing?: boolean;
+}
+
+export interface ConstructionAssistantPlan extends ProjectData {
+  id: string;
+  operation: string;
+  status: "pending" | "executing" | "accepted" | "failed" | "unknown" | "navigation";
+  submission_id?: string;
+  task_id?: string;
+  error?: string;
+}
+
 export interface ConstructionScenarios {
   revision: Integer;
   scenarios: { name: string; purpose: string }[];
@@ -281,6 +381,54 @@ export function projectConstruction(ctx: RequestContext) {
           read<Page<ConstructionWorkflow>>("/workflows", { offset }),
         startWorkflow: (body: ConstructionWorkflowInput) =>
           write<ConstructionWorkflow>("/workflow", body),
+        /** Build exactly the selected sources. Empty or omitted arrays select none of that kind. */
+        startScopedWorkflow: (body: ConstructionScopedWorkflowInput) =>
+          write<ConstructionWorkflow>("/workflow/scoped", body),
+        stopWorkflow: (workflowId: string) =>
+          write<ConstructionWorkflow>("/workflow/stop", { workflow_id: workflowId }),
+        listTasks: (query: ConstructionTaskListQuery = {}) =>
+          read<ConstructionTaskPage>("/tasks", { ...query }),
+        getTaskProgress: () => read("/tasks/progress"),
+        getTask: (taskId: string) =>
+          read<{ task: ConstructionTask; related: ConstructionTask[] }>(
+            `/tasks/${projectSegment(taskId)}`,
+          ),
+        listTaskItems: (taskId: string, query?: { offset?: number; limit?: number }) =>
+          read<Page<ProjectData> & { usage?: ProjectData }>(
+            `/tasks/${projectSegment(taskId)}/items`,
+            query,
+          ),
+        listTaskIssues: (taskId: string) =>
+          read<{ entries: ProjectData[] }>(`/tasks/${projectSegment(taskId)}/issues`),
+        getIssue: (issueId: string) => read(`/issues/${projectSegment(issueId)}`),
+        listIssueActions: (issueId: string, query?: { offset?: number; limit?: number }) =>
+          read<Page<ProjectData>>(`/issues/${projectSegment(issueId)}/actions`, query),
+        applyIssueAction: (issueId: string, body: ConstructionIssueAction) =>
+          write<{ issue: ProjectData; task_id?: string }>(
+            `/issues/${projectSegment(issueId)}/actions`,
+            body,
+          ),
+        applyIssueActions: (entries: (ConstructionIssueAction & { issue_id: string })[]) =>
+          write<{ entries: { issue_id: string; task_id?: string; error?: string }[] }>(
+            "/issues/actions",
+            { entries },
+          ),
+        retryTask: (taskId: string) =>
+          write(`/tasks/${projectSegment(taskId)}/retry`, undefined, {
+            timeoutMs: validationTimeout,
+          }),
+        resolveSemanticSubmission: (
+          taskId: string,
+          body: { external_id?: string; confirm_unsubmitted?: boolean },
+        ) => write(`/tasks/${projectSegment(taskId)}/semantic-resolution`, body),
+        listSemanticUnderstanding: () =>
+          read<{ entries: ProjectData[] }>("/semantic-understanding"),
+        startSemanticUnderstanding: (resourceId: string) =>
+          write("/semantic-understanding", { resource_id: resourceId }),
+        startSemanticUnderstandingBatch: (resourceIds: string[]) =>
+          write<{ entries: ProjectData[] }>("/semantic-understanding/batch", {
+            resource_ids: resourceIds,
+          }),
         createCountMetric: (body: Omit<MetricInput, "operation">) =>
           write<ConstructionProject>("/metrics/count", body),
         createMetric: (body: MetricInput) => write<ConstructionProject>("/metrics", body),
@@ -308,6 +456,10 @@ export function projectConstruction(ctx: RequestContext) {
         listRounds: (offset?: number) => read<Page<ProjectData>>("/rounds", { offset }),
         abandonRound: (round: number) => write<Record<string, never>>("/rounds/abandon", { round }),
         getDelivery: () => read<ConstructionDelivery>("/delivery"),
+        rebindDraft: (body: DraftRef & { target_revision: Integer }) =>
+          write("/delivery/draft/rebind", body),
+        recheckPublishedVersion: (version: number) =>
+          write("/delivery/published-verification", { version }, { timeoutMs: validationTimeout }),
         getScenarios: () => read<ConstructionScenarios>("/validation-scenarios"),
         saveScenarios: (body: ConstructionScenarios) =>
           write<ConstructionScenarios>("/validation-scenarios", body, { method: "PUT" }),
@@ -338,6 +490,30 @@ export function projectConstruction(ctx: RequestContext) {
           write<ProjectData & { reply: string; action: string }>("/assistant", body, {
             timeoutMs: fileTimeout,
           }),
+        startAssistantExecution: (
+          body: ConstructionAssistantExecutionInput,
+          options?: Parameters<typeof streamConstructionAssistant>[3],
+        ) => streamConstructionAssistant(ctx, `${base}/assistant/executions`, body, options),
+        listAssistantVegaSources: (query: {
+          kind: "catalog" | "table";
+          keyword?: string;
+          catalog_id?: string;
+          limit?: number;
+          cursor?: string;
+        }) =>
+          read<{ entries: ProjectData[]; total: number; next_cursor: string }>(
+            "/assistant/vega-sources",
+            query,
+          ),
+        prepareAssistantPlan: (body: ConstructionAssistantPlanInput) =>
+          write<ConstructionAssistantPlan>("/assistant/plans", body),
+        getAssistantPlan: (planId: string) =>
+          read<ConstructionAssistantPlan>(`/assistant/plans/${projectSegment(planId)}`),
+        executeAssistantPlan: (planId: string) =>
+          write<ConstructionAssistantPlan>(
+            `/assistant/plans/${projectSegment(planId)}/execute`,
+            undefined,
+          ),
         listConversations: (offset?: number) =>
           read<Page<ConversationSummary>>("/assistant/conversations", { offset }),
         getConversation: (conversationId: string) =>
@@ -357,22 +533,93 @@ export function projectConstruction(ctx: RequestContext) {
           write<void>(`/assistant/conversations/${projectSegment(conversationId)}`, undefined, {
             method: "DELETE",
           }),
-        suggestFilePurposes: (body: ConstructionFileRef) =>
-          write("/file-purpose", body, { timeoutMs: 70_000 }),
+        /** @deprecated Use changeFilePurposes to confirm a purpose on selected files. */
+        suggestFilePurposes: async (_body: ConstructionFileRef): Promise<ProjectData> => {
+          throw new InputError(
+            "File purpose suggestion was retired. Use changeFilePurposes with the confirmed purpose.",
+          );
+        },
+        changeFilePurposes: (body: {
+          files: (Omit<ConstructionFileRef, "content_version_id"> & {
+            content_version_id?: string;
+          })[];
+          target_purpose: "fact" | "guidance";
+          updated_at: Integer;
+        }) => write("/file-purposes", body, { timeoutMs: 70_000 }),
+        previewFileRecordTemplate: (body: { template: ProjectData; file?: ConstructionFileRef }) =>
+          write("/file-record-template-preview", body, { timeoutMs: fileTimeout }),
         listFileConcepts: () => read<ProjectData[] | null>("/file-concepts"),
         getFileVersionChanges: () => read("/file-version-changes"),
         getFileConcepts: (file: ConstructionFileRef) =>
           read(
             `/file-concepts/${projectSegment(file.base_id)}/${projectSegment(file.file_id)}/${projectSegment(file.content_version_id)}`,
           ),
-        extractFileConcepts: (body: ConstructionFileRef) =>
-          write("/file-concepts", body, { timeoutMs: fileTimeout }),
+        /** Start a concept-extraction workflow for one pinned file version. */
+        extractFileConcepts: async (body: ConstructionFileRef & Partial<DraftRef>) => {
+          const { round, draft_revision, ...file } = body;
+          if ((round === undefined) !== (draft_revision === undefined)) {
+            throw new InputError("Supply round and draft_revision together, or omit both.");
+          }
+          const project =
+            round === undefined || draft_revision === undefined
+              ? await read<ConstructionProject>("")
+              : undefined;
+          return write<ConstructionWorkflow>("/workflow", {
+            round: round ?? project?.round,
+            draft_revision: draft_revision ?? project?.draft_revision,
+            file_refs: [file],
+            file_extraction: "concepts",
+          });
+        },
+        getConcepts: (query?: { base_id: Integer; file_id: Integer }) =>
+          read("/concepts", {
+            base_id: query && projectSegment(query.base_id),
+            file_id: query && projectSegment(query.file_id),
+          }),
+        saveConceptCorrections: (body: {
+          revision: Integer;
+          corrections: ConstructionConceptCorrection[];
+        }) =>
+          write<{ revision: Integer }>("/concept-corrections", body, { timeoutMs: fileTimeout }),
+        undoConceptCorrection: (key: string, revision: Integer) =>
+          write<{ revision: Integer }>(`/concept-corrections/${projectSegment(key)}`, undefined, {
+            method: "DELETE",
+            query: { revision: projectSegment(revision) },
+          }),
+        lockConcepts: (revision: Integer) =>
+          write<{ revision: Integer }>("/concept-lock", { revision }, { timeoutMs: 70_000 }),
+        unlockConcepts: (revision: Integer) =>
+          write<{ revision: Integer }>("/concept-lock", undefined, {
+            method: "DELETE",
+            query: { revision: projectSegment(revision) },
+          }),
         buildFileModel: (body: ConstructionFileRef & RevisionRef) =>
           write<ConstructionProject>("/file-model", body, { timeoutMs: fileTimeout }),
         buildFileInstances: (
           body: ConstructionFileRef &
             RevisionRef & { quantity?: { object_id: string; property_id: string } },
         ) => write<ConstructionProject>("/file-instances", body),
+        checkFileInstanceSources: (body: {
+          file_refs: ConstructionFileRef[];
+          refresh_instances?: boolean;
+        }) =>
+          write<{
+            available: ConstructionFileRef[];
+            already_extracted: ConstructionFileRef[];
+            unavailable: ConstructionFileRef[];
+          }>("/file-instances/check", body, { timeoutMs: fileTimeout }),
+        repairFileObjectIdentity: (
+          body: RevisionRef & {
+            object_id: string;
+            property_id: string;
+            key_example: string;
+            check_only?: boolean;
+          },
+        ) =>
+          write<{ chunk_id: string; file_name: string; project?: ConstructionProject }>(
+            "/file-object-identity",
+            body,
+          ),
         getDraft: () => read<ConstructionModel>("/draft"),
         reviewDefinitionNames: (
           body: RevisionRef & { kind: string; model_id?: string; guidance?: string },

@@ -576,8 +576,9 @@ export type SqlQueryRequest = RawQueryRequest;
 /**
  * Run SQL (or an OpenSearch DSL) directly against a data source. vega-backend
  * connects through the resource's Catalog connector — reference the resource in
- * the SQL with a `{{<resource-id>}}` placeholder so the backend knows which
- * connector to use. `POST /api/vega-backend/v1/resources/query`.
+ * the SQL with a `{{<resource-id>}}` placeholder. SQL can also reference saved
+ * derived, query and composite views with SQL-capable physical table dependencies
+ * in the same Catalog. `POST /api/vega-backend/v1/resources/query`.
  */
 export async function runSql(ctx: RequestContext, body: RawQueryRequest): Promise<unknown> {
   return request(ctx, `${VEGA_BASE}/resources/query`, {

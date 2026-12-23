@@ -1956,6 +1956,27 @@ describe("updateResource", () => {
 });
 
 describe("queryResource", () => {
+  it("consumes Dataset-derived view JSON values and published aliases as returned by Vega", async () => {
+    const result = {
+      entries: [{ alias_a: { score: 1 }, alias_b: { score: 1 } }],
+      query_source: "local_index",
+      is_sorted: true,
+      total_count: 1,
+    };
+    const f = mockFetch(result);
+    await expect(
+      resources(ctx).query("dataset-derived", {
+        outputFields: ["alias_a", "alias_b"],
+        needTotal: true,
+      }),
+    ).resolves.toEqual(result);
+    expect(JSON.parse(firstCall(f)[1].body as string)).toMatchObject({
+      output_fields: ["alias_a", "alias_b"],
+      need_total: true,
+    });
+    expect(f).toHaveBeenCalledTimes(1);
+  });
+
   it.each([
     "like",
     "not_like",

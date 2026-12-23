@@ -1797,6 +1797,8 @@ REQUEST PREVIEW
 QUERYING DIRECTLY
   sql --query "<sql>" runs against the source itself. Name a resource with a
   {{<resource-id>}} placeholder rather than the physical table it happens to have.
+  Saved derived, query and composite views with SQL-capable physical table
+  dependencies can be referenced alongside tables in the same physical catalog.
   resource query <id> reads rows through the resource: --filter, --sort, --output-fields,
   cursor paging, and --ignore-local-index to read from the source where supported.
 
@@ -1804,6 +1806,8 @@ CREATING A LOGICAL VIEW
   resource create --category logical_view --logical-type derived uses a --logical-view-definition
   object with source_resource_id and a non-empty --schema-definition array. Supply name (alias),
   original_name (source field), display_name, and type on each field.
+  A derived view can use a physical Table, native Index or Dataset as its source.
+  Dataset-derived views query the Dataset's managed storage and preserve JSON values.
   For a custom SQL view, use --logical-type query and a definition with query_format "sql"
   and query text. SQL tables may be joined or combined with UNION within a physical catalog.
   For a composite view, use --logical-type composite and a root inner_join, left_join,
@@ -1829,6 +1833,7 @@ BUILDING AN INDEX
   Table incremental builds need a baseline from a completed full build with the current
   incremental fields. To reconcile individual table records, use resource build <resource-id>
   --execute-type keys --keys '[{"id":1}]'. It needs a published writable index.
+  Date keys use YYYY-MM-DD; zone-less datetime keys use YYYY-MM-DD HH:MM:SS[.f].
   --wait (on resource build, or build-task get for an existing task) shows progress on stderr
   and exits non-zero unless the task completes. --timeout 0 waits without a limit.`,
   );

@@ -590,6 +590,11 @@ describe("write modes and branch on bkn-backend writes", () => {
 
     await createKnowledgeNetworkRaw(ctx, { name: "demo", branch: "feature" });
     expect(lastCall(f).url.searchParams.get("branch")).toBe("feature");
+
+    for (const value of [true, false]) {
+      await createKnowledgeNetwork(ctx, { name: "demo", mcpIgnoreLocalIndex: value });
+      expect(JSON.parse(lastCall(f).init.body as string).mcp_ignore_local_index).toBe(value);
+    }
   });
 
   it("knowledge-network update and delete pass their query flags", async () => {

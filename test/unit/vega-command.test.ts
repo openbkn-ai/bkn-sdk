@@ -1667,6 +1667,30 @@ describe("vega resource build", () => {
     );
   });
 
+  it("preserves date and zone-less datetime key strings", async () => {
+    const fetchMock = mockFetch({ id: "task-1" });
+    suppressOutput();
+    const keys = '[{"day":"2026-12-22","wall_time":"2026-12-22 08:30:00.123456"}]';
+    await cli().parseAsync(
+      [
+        "--base-url",
+        "https://demo.example.com",
+        "--token",
+        "t",
+        "vega",
+        "resource",
+        "build",
+        "r-1",
+        "--execute-type",
+        "keys",
+        "--keys",
+        keys,
+      ],
+      { from: "user" },
+    );
+    expect(JSON.parse(fetchMock.mock.calls[0]?.[1]?.body as string).keys).toEqual(JSON.parse(keys));
+  });
+
   it.each([
     [["--execute-type", "keys"], "--keys is required"],
     [["--keys", '[{"id":1}]'], "--keys requires --execute-type keys"],

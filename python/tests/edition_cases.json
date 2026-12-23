@@ -1,5 +1,19 @@
 [
   {
+    "name": "graph analysis canvas on professional",
+    "method": "POST",
+    "path": "/api/workshop/v1/kns/kn1/analyses",
+    "status": 404,
+    "body": "404 page not found",
+    "edition": "professional",
+    "expect": {
+      "feature": "Graph analysis canvases",
+      "required": "enterprise",
+      "current": "professional",
+      "message": "Graph analysis canvases require the Enterprise edition; this platform is Professional."
+    }
+  },
+  {
     "name": "eval list on community",
     "method": "GET",
     "path": "/api/bkn-backend/v1/knowledge-networks/kn1/evals",

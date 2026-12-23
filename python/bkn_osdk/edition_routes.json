@@ -55,6 +55,10 @@
       "min": "professional",
       "plural": true
     },
+    "Graph analysis canvases": {
+      "min": "enterprise",
+      "plural": true
+    },
     "Knowledge bases": {
       "min": "professional",
       "plural": true
@@ -253,7 +257,7 @@
       ]
     },
     {
-      "pattern": "^/api/bkn-project/v1/projects/[^/]+/kb(/|$)",
+      "pattern": "^/api/bkn-project/v1/(?:construction/)?projects/[^/]+/kb(/|$)",
       "feature": "Knowledge bases",
       "undeployed": true
     },
@@ -265,6 +269,11 @@
     {
       "pattern": "^/api/kb/",
       "feature": "Knowledge bases",
+      "undeployed": true
+    },
+    {
+      "pattern": "^/api/workshop/v1/(?:analyses(?:/|$)|kns/[^/]+/analyses(?:/|$))",
+      "feature": "Graph analysis canvases",
       "undeployed": true
     }
   ],

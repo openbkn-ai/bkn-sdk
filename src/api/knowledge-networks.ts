@@ -111,6 +111,8 @@ export interface CreateKnOptions extends CreateKnQueryOptions {
   comment?: string;
   icon?: string;
   color?: string;
+  /** Read exact MCP instance queries from their sources instead of the local index. */
+  mcpIgnoreLocalIndex?: boolean;
   /** @deprecated Not part of the create contract; ignored. */
   baseBranch?: string;
 }
@@ -157,6 +159,9 @@ export function createKnowledgeNetwork(
       ...(opts.comment !== undefined ? { comment: opts.comment } : {}),
       ...(opts.icon !== undefined ? { icon: opts.icon } : {}),
       ...(opts.color !== undefined ? { color: opts.color } : {}),
+      ...(opts.mcpIgnoreLocalIndex !== undefined
+        ? { mcp_ignore_local_index: opts.mcpIgnoreLocalIndex }
+        : {}),
       branch,
     },
   });

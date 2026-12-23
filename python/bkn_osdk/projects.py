@@ -59,6 +59,58 @@ class ConstructionProject:
     def workflows(self, *, offset: int | None = None) -> dict[str, Any]:
         return self._read("/workflows", offset=offset)
 
+    def tasks(
+        self,
+        *,
+        cursor: str | None = None,
+        limit: int | None = None,
+        operation: str | None = None,
+        status: str | None = None,
+        round: int | None = None,
+        keyword: str | None = None,
+        has_problems: bool | None = None,
+    ) -> dict[str, Any]:
+        return self._read(
+            "/tasks",
+            cursor=cursor,
+            limit=limit,
+            operation=operation,
+            status=status,
+            round=round,
+            keyword=keyword,
+            has_problems=has_problems,
+        )
+
+    def task_progress(self) -> dict[str, Any]:
+        return self._read("/tasks/progress")
+
+    def task(self, task_id: str) -> dict[str, Any]:
+        return self._read(f"/tasks/{_segment(task_id)}")
+
+    def task_items(
+        self, task_id: str, *, offset: int | None = None, limit: int | None = None
+    ) -> dict[str, Any]:
+        return self._read(f"/tasks/{_segment(task_id)}/items", offset=offset, limit=limit)
+
+    def task_issues(self, task_id: str) -> dict[str, Any]:
+        return self._read(f"/tasks/{_segment(task_id)}/issues")
+
+    def issue(self, issue_id: str) -> dict[str, Any]:
+        return self._read(f"/issues/{_segment(issue_id)}")
+
+    def issue_actions(
+        self, issue_id: str, *, offset: int | None = None, limit: int | None = None
+    ) -> dict[str, Any]:
+        return self._read(f"/issues/{_segment(issue_id)}/actions", offset=offset, limit=limit)
+
+    def semantic_understanding(self) -> dict[str, Any]:
+        return self._read("/semantic-understanding")
+
+    def concepts(self, *, base_id: int | None = None, file_id: int | None = None) -> dict[str, Any]:
+        if (base_id is None) != (file_id is None):
+            raise InputError("Supply base_id and file_id together, or omit both.")
+        return self._read("/concepts", base_id=base_id, file_id=file_id)
+
     def source_changes(self) -> dict[str, Any]:
         return self._read("/source-changes")
 
@@ -105,6 +157,27 @@ class ConstructionProject:
 
     def conversation(self, conversation_id: str) -> dict[str, Any]:
         return self._read(f"/assistant/conversations/{_segment(conversation_id)}")
+
+    def assistant_plan(self, plan_id: str) -> dict[str, Any]:
+        return self._read(f"/assistant/plans/{_segment(plan_id)}")
+
+    def assistant_vega_sources(
+        self,
+        kind: str,
+        *,
+        keyword: str | None = None,
+        catalog_id: str | None = None,
+        limit: int | None = None,
+        cursor: str | None = None,
+    ) -> dict[str, Any]:
+        return self._read(
+            "/assistant/vega-sources",
+            kind=kind,
+            keyword=keyword,
+            catalog_id=catalog_id,
+            limit=limit,
+            cursor=cursor,
+        )
 
     def knowledge_bases(
         self,

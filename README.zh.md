@@ -307,11 +307,31 @@ BKN SDK 是 OpenBKN 项目的一部分，采用 **Apache License, Version 2.0**�
 专业版及以上可用 `bkn.project.list()` 查看项目，用
 `bkn.project.create({ name })` 创建项目，用
 `bkn.project.forProject(projectId)` 读取和管理已有项目。该入口覆盖来源配置、构建进度、
-文件抽取、候选草稿、本轮验证、发布和助手历史。验证与发布使用当前项目的
+文件抽取、候选草稿、本轮验证、发布和助手历史。指定数据源范围构建使用
+`startScopedWorkflow`，标准构建使用 `startWorkflow`。任务进度通过
+`listTasks`、`getTaskProgress` 和 `getTask` 查询，问题处理和重试由调用方显式发起。
+项目助手的流式执行使用 `startAssistantExecution`，操作方案由
+`prepareAssistantPlan` 生成并通过 `executeAssistantPlan` 确认执行。
+验证与发布使用当前项目的
 `round` 和 `draft_revision`。调用 `publish` 前先读取 `getDelivery()`，核对发布
 资格和验证提示，再提交版本说明。发布结果待定时，先查看交付状态，再调用
 `retryPublication` 重试已记录的请求。
 
 `bkn.project.modelExtractions(projectId)` 已标记为旧版方法，适用于 v0.2.x 服务。
 新版项目接入使用 `extractFileConcepts`、`buildFileModel` 和 `buildFileInstances`，
-并传入文件的固定内容版本。`bkn.knowledgeBase` 可列出知识库、文档、连接及来源。
+并传入文件的固定内容版本。概念抽取返回已受理的构建流程，完成后读取概念和任务状态。
+文件用途由 `changeFilePurposes` 接收明确确认的用途及当前项目更新时间。
+`bkn.knowledgeBase` 可列出知识库、文档、连接及来源。
+
+**0.3.0 预发布版迁移说明。** 已使用早期 0.3.0 开发构建的调用方需处理
+`extractFileConcepts` 返回的工作流，使用 `changeFilePurposes` 替代已退役的
+`suggestFilePurposes`，选择抽取工作流时将 `file_extraction` 设置为
+`"concepts"` 或 `"instances"`。以上项目构建方法均在 0.2.2 正式版发布后引入。
+
+企业版及以上可通过 `bkn.workshop.listNetworkAnalyses(knId, { kind: ["graph"] })`
+列出图谱探索画布，并通过 `getAnalysis`、`createAnalysis`、`updateAnalysis`、
+`copyAnalysis` 等接口进行管理。更新画布时传入已读取的修订号，并根据需要显式保留
+不可见节点和聚合组。
+
+创建知识网络时可设置 `mcpIgnoreLocalIndex: true`，使 MCP 的精确实例查询回源。
+CLI 入口为 `openbkn bkn create <name> --mcp-ignore-local-index true`。
