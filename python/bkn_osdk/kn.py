@@ -1088,22 +1088,42 @@ def run_cypher(
     同名变量指同一个节点；不共享变量的部分两两组合，但有两部分既没连起来、又都没有任何条件时，
     查询会被拒（400 `Unsupported`）。 - **节点**：变量首次出现时必须带标签（对象类 id
     或名称），可带内联属性 `{prop: value}`。 - **关系**：`-[:R]->`、`<-[:R]-`、无向
-    `-[:R]-`，每条必须指名一个关系类； 一条查询的模式最多 8 条关系、9
-    个节点（不与其他节点相连的节点也各算一张表）。 关系可以带变量（`-[r:R]->`），用于在 RETURN
-    里返回关系本身；关系没有自己的属性，`r.x` 会被拒绝。 - **OPTIONAL
+    `-[:R]-`，每条必须指名关系类； 可用 `|` 写多个，如
+    `-[:A|B]->`，匹配其中任一：按每个关系类各查一遍再把行合在一起，两端同时有两种关系算两行，
+    分组、聚合、DISTINCT、ORDER BY、SKIP、LIMIT
+    作用于合起来的整体；关系变量是这一行实际匹配上的那种关系；
+    连不上两端的关系类不参与，一个都连不上才报错；在 OPTIONAL MATCH
+    里，一个都没匹配上才保留空值行，新节点的对象类须有主键； 一条查询里各关系的关系类组合最多
+    20 种（OPTIONAL MATCH 里的这种关系多算一种「都没匹配上」）；
+    关系类可以同名：按名称写时取连接两端对象类、且符合箭头方向的那一个，同名又都连得上时报歧义，改用关系类
+    id； 一条查询的模式最多 8 条关系、9 个节点（不与其他节点相连的节点也各算一张表）。
+    关系可以带变量（`-[r:R]->`），用于在 RETURN 里返回关系本身；关系没有自己的属性，`r.x`
+    会被拒绝。 例外：不写关系类的 -[]-（不能带变量）只能用来数邻居（度数），如 OPTIONAL MATCH
+    (t)-[]-(y) RETURN t.id AS id, count(y) AS degree：按能连到 t
+    的每个关系类各查一次再把计数相加；邻居可不写标签，只能出现在 count(y) 或 count(y.属性)
+    里（MATCH 下还可用 count(*)），不能被返回、过滤或用 DISTINCT
+    计数；排序只能按返回的列，不能与 WITH、UNION 同用，最多读 20 个关系类。 - **OPTIONAL
     MATCH**：写一条关系，把一个新节点挂到前面子句已经找到的节点上。
     匹配不到时该行保留，新节点的列为 NULL，所以 `count(可选侧的属性)` 得 0 而不是整行
     消失（`count(*)` 仍然算 1 行）——按邻居数排序又不丢零度邻居，用的就是这一点。 它自带的
-    `WHERE` 与内联属性决定这条关系匹配到什么，不决定哪些行留下。 限制：首个子句必须是
-    `MATCH`；一条 `OPTIONAL MATCH` 只能写一条关系、只能引入一个
+    `WHERE` 与内联属性决定这条关系匹配到什么，不决定哪些行留下；条件也可以写前面已找到的节点，
+    不满足时该行仍保留、新节点为 null。 限制：首个子句必须是 `MATCH`；一条 `OPTIONAL MATCH`
+    只能写一条关系、只能引入一个
     新节点（两端都已匹配或两端都是新节点都会被拒）；它引入的节点不能被后面的 `MATCH` 或查询的
     `WHERE` 再要求，否则留下来的行会被重新删掉，这类查询一律拒绝而不是照做。 - **WHERE**：`=`
     `<>` `<` `>` `<=` `>=`（不等于写 `<>`，`!=` 也接受，按 `<>` 处理），
     两边可以都是属性（`o.shipped < o.ordered`、`a.code =
     b.code`；模型声明为字符串和数字的属性不能互比）， 日期写 `date('2026-08-13')` /
-    `datetime(...)`，只能和日期类属性比较；`IN [...]`、`IS NULL` / `IS NOT NULL`， `STARTS
-    WITH` / `ENDS WITH` / `CONTAINS`，用 `AND` / `OR` / `NOT` 组合，可加括号。 值可写 `$name`
-    参数；`IN $list` 可把整个列表作为一个参数传入。 `($x IS NULL OR a.p = $x)`
+    `datetime(...)`，只能和日期类属性比较；日期运算：`date + duration({days: 30})`、`date -
+    duration({weeks: 1, hours: 12})`（单位
+    weeks、days、hours、minutes、seconds，数量是整数常量或数值参数）和 `duration.inDays(a,
+    b).days`（整数，b 较晚时为正，不足一天的部分舍去，可用在任何能写数字的地方，包括
+    avg(...)）；`date()`、`datetime()`
+    不带参数时取查询开始的时刻，按平台时区；月和年会被拒绝：请换算成天（日期加裸数字要写成
+    `n.d + duration({days: 30})`，数量不能带小数，写 `{days: 1, hours: 12}`，`duration.inDays`
+    的两个参数必须是日期，不带 `.days` 的 duration 不能返回）；`IN [...]`、`IS NULL` / `IS NOT
+    NULL`， `STARTS WITH` / `ENDS WITH` / `CONTAINS`，用 `AND` / `OR` / `NOT` 组合，可加括号。
+    值可写 `$name` 参数；`IN $list` 可把整个列表作为一个参数传入。 `($x IS NULL OR a.p = $x)`
     是可选条件：`$x` 有值时按它过滤，传 null 或不传时条件不生效，
     执行前就按传入的值化简，可写在 MATCH、OPTIONAL MATCH 和 WITH 的 `WHERE`
     里。字符串谓词左侧须为 `变量.属性`，右侧须为字符串字面量或取值为字符串的参数；按
@@ -1112,8 +1132,10 @@ def run_cypher(
     数据源列的排序规则（collation）。只能用于字符串属性，用在数值、日期等属性上返回 400。 -
     **RETURN**：属性、`AS` 别名、`DISTINCT`，以及 `count` / `sum` / `avg` / `min` / `max`（含
     `count(*)` 与 `DISTINCT` 形式）。`count(n)` 统计节点 n 存在的行， `count(DISTINCT n)`
-    按主键统计不同对象（多个主键属性按组合区分，没有主键的对象类不能用）。有聚合时按 RETURN
-    中其余 列自动分组——这是 Cypher 的隐式 GROUP BY，无需也不能自己写 GROUP
+    按主键统计不同对象（多个主键属性按组合区分，没有主键的对象类不能用）。 `count(r)` 统计关系
+    r 的条数（OPTIONAL MATCH 里没找到关系的行不计），`count(DISTINCT r)`
+    按两端对象主键的组合去重（关系写了多个关系类时按关系类分开算），两端对象类都须有主键。有聚合时按
+    RETURN 中其余 列自动分组——这是 Cypher 的隐式 GROUP BY，无需也不能自己写 GROUP
     BY（写了会报语法错误并提示）。 RETURN 也可以返回条件，写法与 `WHERE` 相同，如
     `g.tournament_name CONTAINS 'Men' AS mens`： 值为 `true` / `false`，无法判定时（属性为
     null，或 OPTIONAL MATCH 没匹配到节点）为
@@ -1152,10 +1174,12 @@ def run_cypher(
     CASE 能写的地方。 `round` / `abs` / `toInteger` / `toFloat` 只接受数字，`toUpper` /
     `toLower` 只接受字符串，类型不对返回 400。 数值列（含 DECIMAL 及对它的 `sum()`）以 JSON
     数字返回并保留精确十进制位，文本列保持字符串。客户端应使用精确数值解码，避免 IEEE 754
-    舍入。 这类查询总走 SQL 路径。 - **ORDER BY / SKIP / LIMIT**：ORDER BY
-    可用属性、返回列名或聚合。结果被聚合 或 DISTINCT 折叠后，只能按返回的值排序。SKIP、LIMIT
-    可写整数或参数（`SKIP $from LIMIT $size`）， 参数值须为非负整数，LIMIT 同样不能超过
-    10000。 - **比较两组对象**：如「两个产品共用哪些物料」，在一个 MATCH
+    舍入。 数据集和索引上只能用 `toUpper` / `toLower` /
+    `toString`，用在字符串属性上（`toString` 也可用在整数上）。 - **ORDER BY / SKIP /
+    LIMIT**：ORDER BY 可用属性、返回列名或聚合。结果被聚合 或 DISTINCT
+    折叠后，只能按返回的值排序。SKIP、LIMIT 可写整数或参数（`SKIP $from LIMIT $size`），
+    参数值须为非负整数，LIMIT 同样不能超过 10000。 -
+    **比较两组对象**：如「两个产品共用哪些物料」，在一个 MATCH
     里让两条路径共享节点即可，不需要 WITH： `MATCH (p1:产品 {material_number:
     $a})-[:产品关联产品bom]->(b1:产品BOM)-[:产品bom关联物料]->(m:物料)<-[:产品bom关联物料]-(b2:产品BOM)<-[:产品关联产品bom]-(p2:产品
     {material_number: $b}) RETURN DISTINCT m.material_code`。 - **比较两个列表**：两段各自
@@ -1176,7 +1200,7 @@ def run_cypher(
     WITH 之后，RETURN 也可以只写聚合（如 `RETURN count(*) AS n`、
     `max(n)`），对分组再统计，返回一行。以下仍拒绝：第二个 WITH 之后再写 MATCH、第二段 MATCH
     之后再接 WITH（比较两个列表除外）、`WITH DISTINCT`、`WITH *`、WITH 上的 ORDER BY / SKIP /
-    LIMIT、WITH 的 WHERE 里写 IN / 字符串谓词、第一个之后的 WITH 再聚合。 -
+    LIMIT、第二个 WITH 或只传值的 WITH 之后直接写 OPTIONAL MATCH、第一个之后的 WITH 再聚合。 -
     **开头定义常量**：查询可以用只含字面量、字面量列表或参数的 WITH 开头，如 `WITH
     ['382-000005', 'P61-000351'] AS products MATCH (p:产品) WHERE p.material_number IN
     products …`， 后面 MATCH 的条件按名字使用这些值。 - **按上一段的值过滤**：`MATCH … WITH
@@ -1188,18 +1212,30 @@ def run_cypher(
     WITH。 - **把节点传给下一个 MATCH**：`WITH p, count(g) AS total WHERE total >= 10 MATCH
     (p)<-[:R]-(g2)-[:S]->(t) RETURN p, t, count(g2) AS n, total`。WITH
     传下来的每一行按主键和下一段 匹配到的行连接，下一段里节点可不写标签；`total` 可在 RETURN /
-    ORDER BY 中使用和计算，用在含聚合的表达式里 时要同时单独返回；不能写在下一段的 WHERE
-    里。每个传下来的节点都要在下一段用到，下一段不能是 OPTIONAL MATCH， 之后不能再接
-    WITH。任何 WITH 之后，RETURN 都可以直接返回传下来的节点。这类查询总走 SQL 路径。
+    ORDER BY 中使用和计算，用在含聚合的表达式里 时要同时单独返回；下一段的 WHERE
+    里可以拿属性和它比较（`g2.x > total`，不能对它做算术或写 `IN`）。
+    每个传下来的节点都要在下一段用到；下一段可以是 OPTIONAL
+    MATCH，没匹配到的节点也保留（传下来的节点本身来自 OPTIONAL MATCH 时除外）；之后不能再接
+    WITH。也可以只传值：`MATCH (o:订单) WITH avg(o.amount) AS mean MATCH (p:订单) WHERE
+    p.amount > mean RETURN p.id`；同时传分组键时，下一段要用相等条件对应（`p.region =
+    region`）。 任何 WITH 之后，RETURN 都可以直接返回传下来的节点。这类查询总走 SQL 路径。
+    对象类和关系类可以绑定基于同一 Catalog 内物理 SQL 表的已保存 query 或 composite
+    逻辑视图。SQL 执行路径直接读取源库，无需本地索引。
     **数据集和索引**：对象类绑定数据集或索引（不是 SQL
     数据源），或一条查询跨多个数据源时，改为通过资源数据接口
-    逐表读取再关联，只支持基础写法；CASE、coalesce、标量函数、对分组再统计、比较两个列表、把节点传给下一个
-    MATCH、 collect 会返回 400，读取量过大或超时也返回 400；返回节点、关系和虚拟边与 SQL
+    逐表读取再关联，只支持基础写法；CASE、coalesce、`toUpper` / `toLower` / `toString`
+    以外的标量函数、对分组再统计、比较两个列表、把节点或多个值传给下一个 MATCH、 collect
+    会返回 400，读取量过大（报错写出对象类）或超时也返回 400；返回节点、关系和虚拟边与 SQL
     数据源上相同；UNION 也可用，每段各自读取。
-    **不支持**（会被拒绝，报错指名是哪个语法与位置）： 变长路径 `[:R*1..3]`、`XOR`、`date()` /
-    `datetime()` / `localdatetime()`、`coalesce()`、上面的标量函数、`size()`（只用于 WITH
-    收集的列表）和聚合以外的函数调用、`^` 乘方、写操作（`CREATE` / `MERGE` / `DELETE` / `SET`
-    / `REMOVE`）。 **行数**：不写 `LIMIT` 默认返回 1000 行；`LIMIT` 不得超过 10000。
+    经关联表连接两端的关系（知识库构建的网络里常见）可以写在 MATCH 里，写在 OPTIONAL MATCH
+    里返回 400 并点名该关系类。 数据源可以让字段只能返回、不能过滤（`search_schema` /
+    `get_object_types` 里标 `filterable: false`， JSON 字段默认如此）：可以返回它，但在 WHERE
+    或内联属性里按它过滤会在读数据前返回 400 `Unsupported` 并点名该属性。
+    **不支持**（会被拒绝，报错指名是哪个语法与位置）： 变长路径 `[:R*1..3]`、`XOR`、除
+    `date()` / `datetime()` /
+    `localdatetime()`、`duration()`（只用于日期运算）、`coalesce()`、上面的标量函数、`size()`（只用于
+    WITH 收集的列表）和聚合以外的函数调用、`^` 乘方、写操作（`CREATE` / `MERGE` / `DELETE` /
+    `SET` / `REMOVE`）。 **行数**：不写 `LIMIT` 默认返回 1000 行；`LIMIT` 不得超过 10000。
     **关系唯一性**：按 openCypher 语义，同一条路径里共用同一关系类的多跳互不相同，
     编译器会自动补上主键不等的条件，调用方不必自己写。该规则按子句划分，因此 `OPTIONAL MATCH`
     的那一跳不参与——它补出的条件会落在 `WHERE` 里，正好删掉外连接 保住的行。
@@ -1213,20 +1249,22 @@ def run_cypher(
             NULL` 判空（可选条件，不传也算 null），用在其他地方会被拒绝。用在 `IN $name`
             右侧的参数须为数组，元素为同一类标量 （整数与小数都算数字），不能含
             `null`，最多 500 个，如 `{"keys": [6, 7, 8]}`； 空数组不匹配任何行，与直接写
-            `IN []` 相同。与日期、日期时间属性比较的字符串 必须是日期，如
-            `2026-08-13`、`2026-08-13T09:30:00`（可带 RFC 3339 时区偏移）， 其他字符串返回
-            400，不会被当成某个时间。 一条查询里多个长列表合计过大时会返回
-            400，需拆成多次查询。
-        object_properties: 返回的节点除标识外还要带哪些属性，按节点变量给出，如 `{"t":
-            ["team_name"]}`。 变量必须是 RETURN 里返回的节点，所有变量合计最多 128
+            `IN []` 相同。与日期、日期时间属性比较时可使用
+            `2026-08-13`、`2026-08-13T09:30:00`、整数 Unix 毫秒时间戳及带 RFC 3339
+            时区偏移的日期时间。 日期谓词按服务时区的日历时间比较（默认
+            UTC）。带偏移时间和毫秒时间戳先换算到该时区，
+            无偏移值直接按该时区解释，仅日期的值取当天零点。日期值
+        object_properties: 返回的节点除标识外还要带哪些属性，如 `{"t":
+            ["team_name"]}`。键是节点变量，也可以是节点返回时的别名 （`RETURN t AS
+            team` 时写 `team`），必须是 RETURN 里返回的节点，所有变量合计最多 128
             个属性；这些属性和查询里其他属性一样 受授权约束。不传时节点只带标识。
         explain: 为 true 时不执行查询、不读数据，只返回 `plan`（此时 `entries`
             为空）：查询形状、对象和关系、条件、
             分组、返回列及类型、行数上限、会读的属性、行范围被收窄的对象类和提醒。查询的解析、授权和编译与执行时
             完全相同，所以会被拒的写法返回与执行时相同的错误和改写提示。不返回
             SQL。例外：explain 看不出数据存在哪里，
-            对象类绑定数据集、索引或跨多个数据源时才被拒的写法（CASE、coalesce 等），explain
-            照样通过，执行时才被拒。
+            对象类绑定数据集、索引或跨多个数据源时才被拒的写法（CASE、coalesce、按
+            `filterable: false` 的属性过滤等）， explain 照样通过，执行时才被拒。
         timeout_sec: 查询在数据源上的执行时限（秒），查询执行的所有语句（UNION 的各分支、bind-join
             及其 SQL 回退）共用这一个时限。不传则使用 bkn-backend 配置的时限（默认 55
             秒，部署可通过 `BKN_CYPHER_QUERY_TIMEOUT_SEC`
@@ -1234,7 +1272,7 @@ def run_cypher(
             `BknBackend.Cypher.InvalidParameter`。仅本 REST 接口接受；MCP 工具
             `run_cypher` 不接受此参数，传了也会被忽略。
 
-    Returns the platform's own payload: columns, entries, execution, limited, plan,
+    Returns the platform's own payload: columns, entries, execution, limited, notes, plan,
     value_types.
     """
     return _send(
