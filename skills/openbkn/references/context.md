@@ -307,8 +307,10 @@ openbkn context run-cypher <kn> \
   `IN`, `IS NULL`, `AND`/`OR`/`NOT`, string predicates, `$name` parameters; `OPTIONAL MATCH`
   (one relationship); `RETURN` with `AS`, `DISTINCT`, `count`/`sum`/`avg`/`min`/`max`
   (aggregating groups by the other returned columns), arithmetic, `CASE`, `coalesce`,
-  `date()`/`datetime()`/`localdatetime()`, `collect` + `size`; one `WITH` after the
-  `MATCH` clauses (aggregate, then filter); `UNION` / `UNION ALL`; `ORDER BY`, `SKIP`, `LIMIT`.
+  `date()`/`datetime()`/`localdatetime()`, `collect` + `size`; `WITH` after the
+  `MATCH` clauses (aggregate, then filter), or passing nodes or values on to the next `MATCH`
+  (`WITH avg(o.amount) AS mean MATCH (p:order) WHERE p.amount > mean`); an `OPTIONAL MATCH`
+  may follow a `WITH` that passes nodes on; `UNION` / `UNION ALL`; `ORDER BY`, `SKIP`, `LIMIT`.
 - Refused, naming the construct and its position: variable-length paths `[:R*1..3]`,
   `UNWIND`, `ORDER BY` / `SKIP` / `LIMIT` on a `WITH`, aggregating again after the first
   `WITH`, writes.
