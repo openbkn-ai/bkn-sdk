@@ -39,6 +39,44 @@ Pick the spec version before writing anything:
 - The templates are 3.0; for 2.x drop the 3.0 parts the spec lists.
 - The templates and examples write `### Operation Config` on every action, which 0.2.2 requires. A 0.2.1 platform rejects the section in a 3.0 package as unknown, so for 0.2.1 leave it out of every action type.
 
+## From tables to object types
+
+A table is how the data is stored; an object type is a thing or an event the business talks about. One wide table often holds several. Decide the object types before writing them, in this order:
+
+1. **One object type per kind of row.** For every table, say what one row stands for and bind that object type to the table. The key answers it, not the table name or the last column: rows told apart by ward round and line number are lines of a ward round, also in a table called "drugs". Leave no table in scope out on your own: model one that only serves a report too, and say so in its description.
+2. **Column names that are values.** When headers are years, months, wards or other values of one dimension, turn those columns into rows with a view: one row per original row and header, with the header as a property and part of the key. Otherwise a new year needs a new property and nobody can ask for a trend. A table on its side (one column per instance, attributes in rows) is turned the other way: one row per instance, one column per attribute.
+3. **Look for other things inside the rows.** Candidate: a column, or a few columns together, whose values repeat across rows and fix the values of other columns (the same patient number always comes with the same name and birth date). Check it on the data, not on the column names: the number of distinct keys equals the number of distinct key-plus-attribute rows. An attribute that differs for a few keys stays with the row. The key must be complete: if it is not unique after removing duplicates, add a column to it or drop the candidate.
+4. **Keep the candidates that mean something.** Give it an object type of its own when people would ask about it by itself or when several tables refer to it. Leave it as properties when it is a code and its label (→ enum value type), a part of a date, or a grouping nobody asks about.
+5. **One thing, one object type.** When the thing already has a table with one row each, use that table and only add the relation. When it appears inside several tables, still write one object type. Two tables with one row each for the same things (the same key values, one with the patient's name, one with the insurer) are one object type, bound to a view that joins them on the key; two object types with the same key are nearly always this case. Keep them apart when their rows record different things that share a key (a ward's temperature and its cleaning on the same day), or when the key is a running number that matches by chance.
+6. **Bind it to a view with one row per key**, never to the wide table itself, where the same instance would show up once per row. When several tables supply the thing, the view combines them. Its primary key is the key found in step 3.
+7. **Connect and keep.** Add a `many_to_one` relation from the row's object type to the new one on the key. Every column that points to another object type gets its own relation, also when two point to the same one (ordered on, delivered on). The row's object type keeps its properties, and a property that appears in both uses the same value type, unit and description.
+8. **Mark what happened.** Put every object type whose rows each record something that happened or was measured (an order, a payment, a reading, a yearly count) in one concept group with the id `event` and the name "Business events" (业务事件). People, places, products, calendars and code tables stay out. The rows need no date column: a year, a text or a relation to a calendar also tells when. `Semantic: event_time` is a separate declaration and fits only `date`, `datetime` and `timestamp` properties; the event class (`kinds: [event]`) is an entry of the platform's event ledger, not this.
+
+Tables that are already normalized have nothing to split: one table, one object type is then the right answer. Do not split to reach a number, and do not merge tables whose rows stand for different things.
+
+On a platform, create the view first and bind the object type to its resource ID. This needs the Professional edition; without it, leave the attributes in the row's object type and say so in its description, and connect two tables with the same key by a `one_to_one` relation. The query of a view reads tables, written as `{{<resource-id>}}`, with `WHERE`, `JOIN` / `LEFT JOIN … ON`, `UNION` and `UNION ALL`. `DISTINCT`, `GROUP BY`, aggregates, subqueries, `FULL JOIN`, `USING` and other views are refused:
+
+```sql
+-- one row per key: the same SELECT twice, UNION removes the duplicates
+SELECT patient_no, patient_name FROM {{<resource-id>}} WHERE patient_no IS NOT NULL
+UNION SELECT patient_no, patient_name FROM {{<resource-id>}} WHERE patient_no IS NOT NULL
+-- columns into rows: one branch per header, every computed column with its alias in every branch
+SELECT ward, 2024 AS year, beds_2024 AS beds FROM {{<resource-id>}}
+UNION ALL SELECT ward, 2025 AS year, beds_2025 AS beds FROM {{<resource-id>}}
+-- two tables with one row per patient: start from the one that holds every key; if neither does, use a one_to_one relation
+SELECT a.patient_no, a.patient_name, b.insurer FROM {{<resource-id-a>}} a LEFT JOIN {{<resource-id-b>}} b ON a.patient_no = b.patient_no
+```
+
+- Keep the column names of the source, so that a property can be traced back. Only letters, digits and `_` are allowed: give other names an alias (`"Patient Name" AS Patient_Name`); readable names belong to the properties.
+- Quote names the way the source database does: backticks in MySQL and MariaDB, where `"2024"` in double quotes is a text, not a column.
+- Turning a table that lies on its side needs one self-join per attribute; with more than a few, turn it before loading it.
+
+```bash
+openbkn vega resource preview --json -d '{"catalog_id":"<catalog-id>","name":"v_patient","category":"logical_view","enabled":true,"logical_type":"query","logical_view_definition":{"query_format":"sql","query":"<query>"}}'
+openbkn vega resource create --json --catalog-id <catalog-id> --name v_patient --category logical_view --logical-type query \
+  --logical-view-definition '<logical_view_definition of the draft>' --schema-definition '<schema_definition from the preview>'
+```
+
 ## Directory layout
 
 Do not hand-write a `CHECKSUM`, and delete it when you copy the example and change its files: a stale one only makes push warn, but a package with object metrics is refused. `openbkn bkn pull` writes a fresh one.
@@ -59,7 +97,7 @@ Do not hand-write a `CHECKSUM`, and delete it when you copy the example and chan
 ## Workflow
 
 1. **Spec version** — 3.0 or 2.x (see [Spec version](#spec-version-30-or-2x))
-2. **Gather requirements** — objects and their key properties, relations (and which ones are reliable), actions, code tables / dictionaries, optional concept groups
+2. **Gather requirements** — objects (see [From tables to object types](#from-tables-to-object-types)) and their key properties, relations (and which ones are reliable), actions, code tables / dictionaries, optional concept groups
 3. **Read spec** — [references/SPECIFICATION.llm.md](references/SPECIFICATION.llm.md) (format rules, sections, declarations)
 4. **Pick templates** — copy/adapt from [assets/templates/](assets/templates/)
 5. **Create `network.bkn`** — root file; `bkn_spec: "3.0"` for 3.0, none for 2.x; title and network description only
@@ -67,7 +105,7 @@ Do not hand-write a `CHECKSUM`, and delete it when you copy the example and chan
 7. **Create `object_types/*.bkn`** — one file per object, `{id}.bkn`; for 3.0 declare semantic, required, aliases and constraints
 8. **Create `relation_types/*.bkn`** — one file per relation; for 3.0 declare reverse name, cardinality, constraints; mark helper relations `secondary` and link fallback paths with `fallback_for`
 9. **Create `action_types/*.bkn`** (Professional edition only, from 0.2.2; skip on Community) — one file per action, one tool per action; `### Operation Config` says whether it acts on an object (`object`), links or unlinks two objects (`relation`) or just calls a tool (`tool`)
-10. **Create `concept_groups/*.bkn`** — optional
+10. **Create `concept_groups/*.bkn`** — `event` for what happened (see [From tables to object types](#from-tables-to-object-types), step 8); others optional
 11. **Add root `SKILL.md` in the BKN directory** — same folder as `network.bkn` (this is **not** the create-bkn skill file); agent-facing guide for that network (see [Delivered BKN: root SKILL.md](#delivered-bkn-root-skillmd))
 12. **Review (MUST)** — cross-check [Validation checklist](#validation-checklist) and [Business rules placement](#business-rules-placement); fix IDs, cross-refs, headings
 13. **Validate (MUST)** — `openbkn bkn validate <dir>` (see [Validation](#validation))
@@ -82,7 +120,7 @@ Requires the `openbkn` CLI from `@openbkn/bkn-sdk` (`npm install -g @openbkn/bkn
 - **3.0 rules** — a 0.2.1+ platform checks the 3.0 rules on push and names the file, section and field of each problem. Fix the file and push again. A 2.x package is read with the 2.x rules on every platform.
 - **Professional edition** — from 0.2.2 action types, event classes and capability mounts (`capabilities:`) are Professional features. A Community platform does not include them; `openbkn` commands that touch them then say the feature requires Professional.
 - **Logic properties** — a logic property is one read-only Cypher statement (`Type` and `Source Type` = `cypher`, a `**Statement**` label and one fenced `cypher` block that starts from the current instance by primary key and returns one scalar column, at most one row). The `tool` source is retired in every edition.
-- **Object Metric V1 (Professional)** — discover the public definition with `openbkn bkn object-metric schema --json` and `example atomic --json` (or `derived` / `composite`). For a published aggregate across object instances, create a separate draft with `openbkn bkn object-metric create <kn-id> --body-file <definition.json>` or SDK `kn.objectMetricCreate`. Run `validate-saved` and `publish` with the same `--metric-version`. For a calculation on one object instance, use a Cypher logic property.
+- **Object Metric V1 (Professional)** — discover the public definition with `openbkn bkn object-metric schema --json` and `example atomic --json` (or `derived` / `composite`). For a published aggregate across object instances, create a separate draft with `openbkn bkn object-metric create <kn-id> --body-file <definition.json>` or SDK `kn.objectMetricCreate`. Run `validate-saved` and `publish` with the same `--metric-version`. For a calculation on one object instance, use a Cypher logic property. Define few metrics: one for each number the business follows (revenue, number of orders, conversion rate), not a sum or average for every numeric column, and no copies per dimension, period or filter, which are chosen in the query.
 - **Tools** — every toolbox or MCP tool an action references must exist on the target platform, or push fails listing the missing tools. To import the model without them, push with `--binding-policy detach` and bind the tools on the platform afterwards.
 
 ```bash
@@ -117,6 +155,7 @@ Templates are complete 3.0 files: replace every `{placeholder}`, and delete rows
 - **Code table / dictionary** (status codes, department codes) → enum value type, referenced with `value_type`. Keep retired codes with `deprecated: true`: stored data still holds them.
 - **Shared format or range** (ID card number, amount ≥ 0) → format / range value type. A property that references a value type writes no `range` / `length` / `pattern` / `unit` of its own.
 - **One-off constraint** → inline in `### Property Constraints`.
+- **Rules, not observations** → declare a range, pattern, length, `unique` or `required` only when a value that breaks it would be an error (a share lies between 0 and 1, an amount is not negative). The smallest and largest value seen so far, or a column that happens to have no gaps, is not a rule: the next load would break it. State a rule once: a pattern that fixes the length needs no `length`.
 - **Time and place** → `Semantic` (`event_time`, `end_time`, `valid_from`, `valid_to`, `location`, `latitude` / `longitude`), plus `timezone` / `crs` when known.
 - **Other names users call it** → `aliases` (definitions) and the `Aliases` column (properties).
 - **Relations** → `reverse_name` when the reverse reads differently; `Cardinality` whenever known; `required` for "every X has a Y"; `verification: unconfirmed` for inferred links; `importance: secondary` + `fallback_for` for a path that fills gaps of a primary relation.
@@ -144,6 +183,8 @@ Rules must sit in spec-defined places so import persists them. Full wording: [re
 - [ ] `network.bkn` at root; body is only the title and description
 - [ ] Every `.bkn` has valid YAML frontmatter (`type`, `id`, `name`) and no fields outside the spec
 - [ ] Files live under folders matching `type` (`value_types/`, `object_types/`, …); filename = `{id}.bkn`; `## {Prefix}: {name}` matches `name`
+- [ ] Every table was checked on its data for things inside its rows; each object type completes the sentence "one instance is one …"; one bound to a view has a key that is unique in the view and a relation from the row it came from; no two object types share a key unless their rows record different things
+- [ ] Object types whose rows record something that happened or was measured are in the concept group `event`
 - [ ] Relations, actions, concept groups, `value_type`, `fallback_for` and `replaced_by` reference ids defined in the package
 - [ ] `Semantic` values fit the property `Type` and appear at most once per definition; `end_time` has an `event_time`; `latitude` / `longitude` come in pairs
 - [ ] Primary keys leave `Required` empty; no `Required: false`, `importance: primary` or `lifecycle.status: active` written out
