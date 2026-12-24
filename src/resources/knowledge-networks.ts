@@ -439,7 +439,7 @@ export function kn(ctx: RequestContext) {
         warnings = lostIndexWarnings(
           before,
           snapshotObjectTypes(await listObjectTypesWithDetails(ctx, validation.networkId, branch)),
-          { bindingPolicy: opts?.bindingPolicy },
+          { bindingPolicy: opts?.bindingPolicy, importMode: opts?.importMode },
         );
       } catch {
         warnings = [
