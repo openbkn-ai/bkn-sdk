@@ -63,7 +63,14 @@ export function writeQuery(opts: ImportWriteOptions = {}) {
 }
 
 /** Query flags `bkn push` (`POST /bkns`) accepts besides the branch. */
-export interface BknImportOptions extends ImportWriteOptions {
+export interface BknImportOptions extends StrictWriteOptions {
+  /**
+   * As on a create, but omitted means `overwrite`. Only an upload takes `replace`: `overwrite`
+   * that also deletes every definition and capability binding the package leaves out.
+   */
+  importMode?: ImportMode | "replace";
+  /** With `replace`, also discard the unpublished changes of a versioned network's draft. */
+  overwriteChanges?: boolean;
   /** `preserve` keeps environment-local bindings; `detach` drops them. */
   bindingPolicy?: "preserve" | "detach";
 }
@@ -83,6 +90,7 @@ export async function uploadBkn(
   if (opts.importMode) url.searchParams.set("import_mode", opts.importMode);
   if (opts.strictMode !== undefined) url.searchParams.set("strict_mode", String(opts.strictMode));
   if (opts.bindingPolicy) url.searchParams.set("binding_policy", opts.bindingPolicy);
+  if (opts.overwriteChanges) url.searchParams.set("overwrite_changes", "true");
   await ensureCompatible(ctx, url);
   const form = new FormData();
   form.append(

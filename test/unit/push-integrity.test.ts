@@ -460,6 +460,14 @@ describe("bkn push integrity verification", () => {
     expect(result).toEqual({ id: "kn1", integrity_warnings: seen });
   });
 
+  it("expects an object type to be gone after a replace", () => {
+    expect(
+      lostIndexWarnings(snapshotObjectTypes(before), snapshotObjectTypes({ entries: [] }), {
+        importMode: "replace",
+      }),
+    ).toEqual([]);
+  });
+
   it("warns when an indexed object type disappears from the post-push list", () => {
     expect(
       lostIndexWarnings(snapshotObjectTypes(before), snapshotObjectTypes({ entries: [] })),
