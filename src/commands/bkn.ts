@@ -17,6 +17,7 @@ import { type CapabilityCheck, validateBknDirectory } from "../utils/bkn-validat
 import { InputError } from "../utils/errors.js";
 import { printJson } from "../utils/output.js";
 import { parsePkMap } from "../utils/pk-detection.js";
+import { type ReplaceChanges, describeReplace, replaceRemoves } from "../utils/push-replace.js";
 import {
   clientFrom,
   csv,
@@ -189,6 +190,15 @@ const SKIP_REASONS: Record<string, string> = {
   edition_restricted:
     "the platform's edition does not include capability mounts; they need the Professional edition",
 };
+
+/** List what a replace takes away, and stop it unless the caller already agreed. */
+function confirmReplace(changes: ReplaceChanges, agreed: boolean): void {
+  for (const line of describeReplace(changes)) process.stderr.write(`replace: ${line}\n`);
+  if (agreed || !replaceRemoves(changes)) return;
+  throw new InputError(
+    "Nothing was pushed: replace would remove what is listed above. Add --yes to go ahead, or drop --import-mode replace to keep it.",
+  );
+}
 
 /**
  * Say on stderr what push left unbound. The JSON answer carries `capabilities.skipped`,
@@ -1090,8 +1100,13 @@ not bound until you attach it (\`capability list\` counts it under boxes[].unmou
     .option("--branch <name>", "target branch", "main")
     .option(
       "--import-mode <mode>",
-      "import behavior: overwrite (compatibility default) | normal | ignore",
-      oneOf("--import-mode", ["normal", "overwrite", "ignore"]),
+      "import behavior: overwrite (compatibility default) | normal | ignore | replace",
+      oneOf("--import-mode", [...IMPORT_MODES, "replace"]),
+    )
+    .option("-y, --yes", "with --import-mode replace, delete what the package leaves out")
+    .option(
+      "--overwrite-changes",
+      "with --import-mode replace, also discard a versioned network's unpublished changes",
     )
     .option("--strict-mode", "require complete definitions and validate dependencies")
     .option("--no-strict-mode", "use non-strict archive import (compatibility default)")
@@ -1100,7 +1115,25 @@ not bound until you attach it (\`capability list\` counts it under boxes[].unmou
       "environment-local bindings: preserve (default) | detach",
       oneOf("--binding-policy", ["preserve", "detach"]),
     )
+    .addHelpText(
+      "after",
+      `
+What happens to a network that already exists:
+  overwrite  Add and update what the package holds; delete nothing. An object type in the
+             package also leaves every concept group where the package does not list it, so a
+             package without concept_groups/ takes its object types out of all groups.
+  normal     Refuse the import.
+  ignore     Leave the network's definitions as they are.
+  replace    Make the network equal to the package: overwrite, then delete every definition,
+             group member and capability binding the package leaves out, in one transaction.
+             Push first lists what would go, and stops unless --yes is given.
+
+In every mode a package that leaves out a stored object metric version is refused.`,
+    )
     .action(async (dir: string, opts, cmd: Command) => {
+      if (opts.overwriteChanges && opts.importMode !== "replace") {
+        throw new InputError("--overwrite-changes needs --import-mode replace.");
+      }
       const declared = validateBknDirectory(dir).capabilities;
       const result = await clientFrom(cmd).kn.push(dir, {
         branch: opts.branch,
@@ -1110,6 +1143,8 @@ not bound until you attach it (\`capability list\` counts it under boxes[].unmou
         verifyIntegrity: true,
         onIntegrityWarning: (warning) => process.stderr.write(`warning: ${warning}\n`),
         onEditionWarning: (warning) => process.stderr.write(`warning: ${warning}\n`),
+        overwriteChanges: opts.overwriteChanges,
+        onReplace: (changes) => confirmReplace(changes, opts.yes === true),
       });
       warnUnboundCapabilities(result, declared);
       printJson(result, outputOptions(cmd));

@@ -1,8 +1,9 @@
 // Copyright (c) 2026 OpenBKN. All rights reserved.
 // Licensed under the Apache License, Version 2.0. See the LICENSE file in the project root.
 
-import { mkdirSync } from "node:fs";
-import { resolve } from "node:path";
+import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
 import {
   type ActionScheduleListOptions,
   type BknImportOptions,
@@ -119,6 +120,7 @@ import { validateBknDirectory } from "../utils/bkn-validate.js";
 import { isDryRun } from "../utils/dry-run.js";
 import { HttpError, InputError } from "../utils/errors.js";
 import { lostIndexWarnings, snapshotObjectTypes } from "../utils/push-integrity.js";
+import { type ReplaceChanges, replaceChanges } from "../utils/push-replace.js";
 import { extractTarToDirectory, packDirectoryToTar } from "../utils/tar.js";
 import { type CreateFromCatalogOptions, createFromCatalog } from "./bkn-create.js";
 import { type MigrateKnowledgeNetworkOptions, migrateKnowledgeNetwork } from "./bkn-migration.js";
@@ -368,6 +370,12 @@ export function kn(ctx: RequestContext) {
          * under `--dry-run` or when the directory holds none of them.
          */
         onEditionWarning?: (warning: string) => void;
+        /**
+         * With `importMode: "replace"`, called before the upload with what the
+         * package takes away from the network; throw to stop the push. Not
+         * called for a new network, nor under `--dry-run`.
+         */
+        onReplace?: (changes: ReplaceChanges) => void;
       },
     ) => {
       const validation = validateBknDirectory(dir);
@@ -389,7 +397,12 @@ export function kn(ctx: RequestContext) {
         importMode: opts?.importMode,
         strictMode: opts?.strictMode,
         bindingPolicy: opts?.bindingPolicy,
+        overwriteChanges: opts?.overwriteChanges,
       };
+      if (opts?.importMode === "replace" && opts.onReplace && !isDryRun()) {
+        const changes = await readReplaceChanges(ctx, validation.networkId, dir, importOptions);
+        if (changes) opts.onReplace(changes);
+      }
       // The request preview must reach the upload itself, without a read first.
       const verify =
         !isDryRun() && (opts?.verifyIntegrity || opts?.onIntegrityWarning !== undefined);
@@ -444,6 +457,32 @@ export function kn(ctx: RequestContext) {
       return { knId, dir: resolve(dir), bytes: tar.length };
     },
   };
+}
+
+/** What a replace takes away from the network on the platform; undefined when there is none yet. */
+async function readReplaceChanges(
+  ctx: RequestContext,
+  knId: string,
+  dir: string,
+  opts: BknImportOptions,
+): Promise<ReplaceChanges | undefined> {
+  let tar: Buffer;
+  try {
+    tar = await downloadBkn(ctx, knId, { branch: opts.branch });
+  } catch (error) {
+    // Only the service's own 404 means a new network; a proxy's 404 page is not JSON.
+    if (error instanceof HttpError && error.status === 404 && /^\s*\{/.test(error.body)) {
+      return undefined;
+    }
+    throw error;
+  }
+  const platformDir = mkdtempSync(join(tmpdir(), "bkn-replace-"));
+  try {
+    extractTarToDirectory(tar, platformDir);
+    return replaceChanges(platformDir, dir, { bindingPolicy: opts.bindingPolicy });
+  } finally {
+    rmSync(platformDir, { recursive: true, force: true });
+  }
 }
 
 /** Attach integrity warnings to a push result; an empty list leaves it untouched. */
