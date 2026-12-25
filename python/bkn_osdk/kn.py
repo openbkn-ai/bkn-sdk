@@ -495,6 +495,8 @@ def get_kn_detail(
     response_format: str | None = None,
     branch: str | None = None,
     detail_level: str | None = None,
+    concept_groups: list[Any] | None = None,
+    object_types: list[Any] | None = None,
     context: Context | None = None,
 ) -> Any:
     """获取知识网络详情.
@@ -524,15 +526,22 @@ def get_kn_detail(
     取回。 **超过 200 个对象类、或超过 600 个关系类的网络只返回导航壳**，所有 `detail_level`
     都是：此时 `object_types` / `relation_types` **均回 `null`**，改由 `object_type_count` /
     `relation_type_count` 给出数量， `notice` 说明原因与下一步。概念组照常返回。
-    **该网络没划概念组时**（存在这种网：一千个对象类、零个概念组），`concept_groups`
-    为空，`notice` 改为让调用方直接调 `search_schema` 按语义召回——把人指向一个空字段
-    等于没给出路。 这不是分页。一张一千对象类的网，summary
-    也有一兆多，翻页只是把同样的体积分几次
-    搬运；而按名称序翻页等于对知识模型做线性扫描。该规模下的路径是：从 `concept_groups` 选出
-    1-3 个相关分组，用 [schema-search.yaml](schema-search.yaml) 的 `search_schema` 配合
-    `search_scope.concept_groups` 收敛，再用 `get_object_types` 按 ID 取细节。 非 `main`
-    分支暂不支持通过 `search_schema` 召回概念。此时用相同 `branch` 调 `get_object_types`，不传
-    `ids` 按页列举对象类索引，再带选中的 `ids` 读取完整定义。
+    **下一步是带范围再调一次本接口**：从 `concept_groups` 选出 1-3 个相关分组传
+    `concept_groups`，或从 `object_type_names` 里挑出对象类传 `object_types`，配合
+    `detail_level=compact`，一次拿到所选部分的完整结构。两个参数可以同时传，取并集； ID
+    和名称都接受，名称不区分大小写。带范围时： -
+    只返回所选的对象类，以及至少一端在其中的全部关系类；另一端的对象类只以名称出现； -
+    `schema_complete: true` 表示所选范围完整，不是整张网络； - 对不上的名称列在
+    `not_found`；一个都对不上时返回 400； -
+    个数与字符上限按所选范围计算；仍放不下时返回范围内对象类的名称和下一步指引。
+    **`object_type_names`** 在导航壳里给出没有概念组可以带到的对象类名称：该网络没划
+    概念组时（存在这种网：一千个对象类、零个概念组）是全部对象类，否则只有不属于任何
+    分组的那些。重名的给出 ID。`detail_level=brief` 不带这个字段；名称也放不下时省略，
+    `notice` 改为指向 [schema-search.yaml](schema-search.yaml) 的 `search_schema`。
+    这不是分页。一张一千对象类的网，summary 也有一兆多，翻页只是把同样的体积分几次
+    搬运；而按名称序翻页等于对知识模型做线性扫描。判断不出该选哪部分时，才用 `search_schema`
+    按语义召回。 非 `main` 分支暂不支持通过 `search_schema` 召回概念。此时用相同 `branch` 调
+    `get_object_types`，不传 `ids` 按页列举对象类索引，再带选中的 `ids` 读取完整定义。
     收窄发生在逐对象类的属性授权读取之前：那一步每个对象类一次下游调用，为一份
     不会返回的列表付这个代价没有意义。 **返回体积另有上限：约 30000
     字符**，按调用方实际读到的格式（JSON 或 TOON）计数， `compact`、`summary` 与 `full`
@@ -542,8 +551,9 @@ def get_kn_detail(
     **大纲**：三个概念数组都在，对象类去掉 `data_properties` / `logic_properties` /
     `effective_permissions` 与说明文字，改给 `data_property_count` /
     `logic_property_count`；关系类保留起终点，去掉映射规则。要属性用 `get_object_types` 按 ID
-    取。 2. **导航壳**：大纲仍超过上限时，返回与 `brief` 相同的导航壳；壳本身仍超过上限时，
-    再去掉各概念组的 `object_type_ids`。
+    取。 2. **导航壳**：大纲仍超过上限时，返回导航壳；壳本身仍超过上限时，先去掉
+    `object_type_names`，再去掉各概念组的 `object_type_ids`。`compact` 的导航壳里 各概念组只给
+    `object_type_count`，不列 ID。
     体积收窄发生在属性授权读取之后、证据快照之前，证据记录的就是调用方拿到的内容。
 
     专业版及以上还返回 `action_types`、`action_type_count`（行动类，随 `detail_level` 裁剪）和
@@ -553,10 +563,14 @@ def get_kn_detail(
         kn_id: 知识网络 ID。与 `x-kn-id` 头二选一，本字段优先。
         branch: 知识网络分支；省略时使用 main。
         detail_level: 详情级别，见端点说明。 取值: brief, compact, summary, full。
+        concept_groups: 只取这些概念组的对象类，填概念组 ID 或名称，照抄本接口返回的写法。与
+            `object_types` 同时传时取并集；都不传时取整张网络。
+        object_types: 只取这些对象类，填对象类 ID 或名称。
 
     Returns the platform's own payload: action_type_count, action_types, comment,
-    concept_groups, dangling_object_type_ids, id, mounted_capabilities, name, notice,
-    object_type_count, object_types, relation_type_count, relation_types, schema_complete.
+    concept_groups, dangling_object_type_ids, id, mounted_capabilities, name, not_found,
+    notice, object_type_count, object_type_names, object_types, relation_type_count,
+    relation_types, schema_complete.
     """
     return _send(
         "/api/agent-retrieval/v1/kn/get_kn_detail",
@@ -568,6 +582,8 @@ def get_kn_detail(
             "kn_id": kn_id,
             "branch": branch,
             "detail_level": detail_level,
+            "concept_groups": concept_groups,
+            "object_types": object_types,
         },
         context,
     )
@@ -1243,14 +1259,16 @@ def run_cypher(
     avg(...)）；`date()`、`datetime()`
     不带参数时取查询开始的时刻，按平台时区；月和年会被拒绝：请换算成天（日期加裸数字要写成
     `n.d + duration({days: 30})`，数量不能带小数，写 `{days: 1, hours: 12}`，`duration.inDays`
-    的两个参数必须是日期，不带 `.days` 的 duration 不能返回）；`IN [...]`、`IS NULL` / `IS NOT
-    NULL`， `STARTS WITH` / `ENDS WITH` / `CONTAINS`，用 `AND` / `OR` / `NOT` 组合，可加括号。
-    值可写 `$name` 参数；`IN $list` 可把整个列表作为一个参数传入。 `($x IS NULL OR a.p = $x)`
-    是可选条件：`$x` 有值时按它过滤，传 null 或不传时条件不生效，
-    执行前就按传入的值化简，可写在 MATCH、OPTIONAL MATCH 和 WITH 的 `WHERE`
-    里。字符串谓词左侧须为 `变量.属性`，右侧须为字符串字面量或取值为字符串的参数；按
-    openCypher 语义做字面 子串匹配（`%`、`_` 等不是通配符），属性为 null
-    时不匹配；大小写是否敏感取决于
+    的两个参数必须是日期，不带 `.days` 的 duration 不能返回）；日期后面写
+    `.year`、`.month`、`.day` 得到整数，可用在任何能写数字的地方，也能分组，如
+    `n.d.year`、`max(n.d).year`、`date().year - 1`（没有 `year()` 函数，判空写日期本身）；`IN
+    [...]`、`IS NULL` / `IS NOT NULL`， `STARTS WITH` / `ENDS WITH` / `CONTAINS`，用 `AND` /
+    `OR` / `NOT` 组合，可加括号。 值可写 `$name` 参数；`IN $list`
+    可把整个列表作为一个参数传入。 `($x IS NULL OR a.p = $x)` 是可选条件：`$x`
+    有值时按它过滤，传 null 或不传时条件不生效， 执行前就按传入的值化简，可写在
+    MATCH、OPTIONAL MATCH 和 WITH 的 `WHERE` 里。字符串谓词左侧须为
+    `变量.属性`，右侧须为字符串字面量或取值为字符串的参数；按 openCypher 语义做字面
+    子串匹配（`%`、`_` 等不是通配符），属性为 null 时不匹配；大小写是否敏感取决于
     数据源列的排序规则（collation）。只能用于字符串属性，用在数值、日期等属性上返回 400。 -
     **RETURN**：属性、`AS` 别名、`DISTINCT`，以及 `count` / `sum` / `avg` / `min` / `max`（含
     `count(*)` 与 `DISTINCT` 形式）。`count(n)` 统计节点 n 存在的行， `count(DISTINCT n)`
@@ -1288,9 +1306,10 @@ def run_cypher(
     能写在算术能写的地方：RETURN、WITH、ORDER BY、比较两侧和聚合参数，如 `sum(CASE WHEN
     g.penalty = '1' THEN 1 ELSE 0 END)`、`count(CASE WHEN … THEN 1 END)`。没有 ELSE
     且没命中时为 null。 各分支（或参数）须都是数字或都不是数字（null
-    字面量可搭配任一种），不能返回布尔；字符串结果不能参与算术或 `sum` /
-    `avg`；分支条件里的聚合要先在 WITH 里命名再用；简单形式不能写 `WHEN null`。这类查询总走
-    SQL 路径。 - **标量函数**：`round(x)`、`round(x, n)`（n 为 0 到 30
+    字面量可搭配任一种），不能返回布尔；字符串结果不能参与算术或 `sum` / `avg`；RETURN 和 WITH
+    里的分支条件可以直接写聚合（`CASE WHEN count(*) > 10 THEN …`），其他位置要先在 WITH
+    里命名再用；简单形式不能写 `WHEN null`。这类查询总走 SQL 路径。 -
+    **标量函数**：`round(x)`、`round(x, n)`（n 为 0 到 30
     的整数字面量，结果是数字）、`abs(x)`、
     `toInteger(x)`（向零截断）、`toFloat(x)`、`toUpper(s)`、`toLower(s)`、`toString(x)`，能写在
     CASE 能写的地方。 `round` / `abs` / `toInteger` / `toFloat` 只接受数字，`toUpper` /
@@ -1315,14 +1334,15 @@ def run_cypher(
     t`，按对象的主键分组，同名对象不会合并）。 WITH 的 `WHERE` 用 WITH
     传下来的名字、节点的属性、由它们算出的值、字面量或参数比较：只涉及分组键的条件在分组前过滤，
     涉及聚合的条件对每个分组判断。可以连写多个
-    WITH：只有第一个能聚合，后面的用前面的名字算新值并各自过滤， 如 `WITH code, stock - usage
-    * 50 AS gap WHERE gap < 0`。第一个 WITH 里的 `collect(x.p) AS s` 只能写成
-    `size(s)`，即收集到的个数（如 `WHERE size(s) = 3`）。RETURN 取 WITH
-    的名字、传下来节点的属性或由它们算出的值； 不聚合的 WITH 之后可以再写 `count(*)`；聚合的
-    WITH 之后，RETURN 也可以只写聚合（如 `RETURN count(*) AS n`、
-    `max(n)`），对分组再统计，返回一行。以下仍拒绝：第二个 WITH 之后再写 MATCH、第二段 MATCH
-    之后再接 WITH（比较两个列表除外）、`WITH DISTINCT`、`WITH *`、WITH 上的 ORDER BY / SKIP /
-    LIMIT、第二个 WITH 或只传值的 WITH 之后直接写 OPTIONAL MATCH、第一个之后的 WITH 再聚合。 -
+    WITH，后面的用前面的名字算新值、再次聚合并各自过滤， 如 `WITH code, stock - usage * 50 AS
+    gap WHERE gap < 0`。WITH 里的 `collect(x.p) AS s` 只能写成 `size(s)`，即收集到的个数（如
+    `WHERE size(s) = 3`）。RETURN 取 WITH 的名字、传下来节点的属性或由它们算出的值； 聚合的
+    WITH 之后，RETURN 或下一个 WITH 可以对分组再聚合，其余返回的列就是第二层的分组键，如 `WITH
+    r, c, sum(x) AS total RETURN r, avg(total) AS mean`；只写聚合（如 `RETURN count(*) AS
+    n`）时返回一行。 WITH 可以写 `DISTINCT`，也可以写 `ORDER BY … LIMIT n`：后面的
+    WHERE、聚合和 MATCH 只看留下的行。 以下仍拒绝：`WITH *`、WITH 上只有 SKIP 没有 LIMIT、后接
+    MATCH 时只有 ORDER BY 没有 LIMIT、没有把节点传下去的 WITH 之后直接写 OPTIONAL
+    MATCH、聚合里再套聚合、对分组再聚合时返回整个节点。 -
     **开头定义常量**：查询可以用只含字面量、字面量列表或参数的 WITH 开头，如 `WITH
     ['382-000005', 'P61-000351'] AS products MATCH (p:产品) WHERE p.material_number IN
     products …`， 后面 MATCH 的条件按名字使用这些值。 - **按上一段的值过滤**：`MATCH … WITH
@@ -1330,24 +1350,25 @@ def run_cypher(
     WHERE y.q IN s`；`v` 也可以写在内联属性里（`{q: v}`）。第二段的每一行
     只要值在第一段的值里就保留一次，不随第一段的重复而重复（半连接）。第一段的属性和行范围与查询中其他部分一样
     受授权约束。WITH 只能有一项；不写 DISTINCT 时，RETURN 须写 DISTINCT 且不聚合；`v` 只能在
-    WHERE 顶层以 `=` 使用、`s` 只能以 `IN` 使用，不能放在 OR / NOT 下；第二段之后不能再接
-    WITH。 - **把节点传给下一个 MATCH**：`WITH p, count(g) AS total WHERE total >= 10 MATCH
-    (p)<-[:R]-(g2)-[:S]->(t) RETURN p, t, count(g2) AS n, total`。WITH
-    传下来的每一行按主键和下一段 匹配到的行连接，下一段里节点可不写标签；`total` 可在 RETURN /
-    ORDER BY 中使用和计算，用在含聚合的表达式里 时要同时单独返回；下一段的 WHERE
+    WHERE 顶层以 `=` 使用、`s` 只能以 `IN` 使用，不能放在 OR / NOT 下。 - **把节点传给下一个
+    MATCH**：`WITH p, count(g) AS total WHERE total >= 10 MATCH (p)<-[:R]-(g2)-[:S]->(t)
+    RETURN p, t, count(g2) AS n, total`。WITH 传下来的每一行按主键和下一段
+    匹配到的行连接，下一段里节点可不写标签；`total` 可在 RETURN / ORDER BY
+    中使用和计算，用在含聚合的表达式里 时要同时单独返回；下一段的 WHERE
     里可以拿属性和它比较（`g2.x > total`，不能对它做算术或写 `IN`）。
     每个传下来的节点都要在下一段用到；下一段可以是 OPTIONAL
-    MATCH，没匹配到的节点也保留（传下来的节点本身来自 OPTIONAL MATCH 时除外）；之后不能再接
-    WITH。也可以只传值：`MATCH (o:订单) WITH avg(o.amount) AS mean MATCH (p:订单) WHERE
-    p.amount > mean RETURN p.id`；同时传分组键时，下一段要用相等条件对应（`p.region =
+    MATCH，没匹配到的节点也保留（传下来的节点本身来自 OPTIONAL MATCH 时除外）；之后可以再接
+    WITH 和 MATCH。也可以只传值：`MATCH (o:订单) WITH avg(o.amount) AS mean MATCH (p:订单)
+    WHERE p.amount > mean RETURN p.id`；同时传分组键时，下一段要用相等条件对应（`p.region =
     region`）。 任何 WITH 之后，RETURN 都可以直接返回传下来的节点。这类查询总走 SQL 路径。
     对象类和关系类可以绑定基于同一 Catalog 内物理 SQL 表的已保存 query 或 composite
     逻辑视图。SQL 执行路径直接读取源库，无需本地索引。
     **数据集和索引**：对象类绑定数据集或索引（不是 SQL
     数据源），或一条查询跨多个数据源时，改为通过资源数据接口
     逐表读取再关联，只支持基础写法；CASE、coalesce、`toUpper` / `toLower` / `toString`
-    以外的标量函数、对分组再统计、比较两个列表、把节点或多个值传给下一个 MATCH、 collect
-    会返回 400，读取量过大（报错写出对象类）或超时也返回 400；返回节点、关系和虚拟边与 SQL
+    以外的标量函数、对分组再统计、对 WITH 的 LIMIT
+    留下的行继续计算、比较两个列表、把节点或多个值传给下一个 MATCH、 collect 会返回
+    400，读取量过大（报错写出对象类）或超时也返回 400；返回节点、关系和虚拟边与 SQL
     数据源上相同；UNION 也可用，每段各自读取。
     经关联表连接两端的关系（知识库构建的网络里常见）可以写在 MATCH 里，写在 OPTIONAL MATCH
     里返回 400 并点名该关系类。 数据源可以让字段只能返回、不能过滤（`search_schema` /
