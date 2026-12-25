@@ -40,6 +40,7 @@ export const EVAL_OPERATIONS = {
   getEvalSuiteVersion: { method: "GET", path: "/suites/{suite_id}/versions/{version}" },
   beginEvalRunAuthorization: { method: "POST", path: "/runs/multi/authorization" },
   createEvalRun: { method: "POST", path: "/runs/multi" },
+  createEvalRunWithFrozenExecution: { method: "POST", path: "/runs/multi/guarded" },
   previewEvalRunSelection: { method: "POST", path: "/runs/multi/preview" },
   getEvalExecutionCapabilities: { method: "GET", path: "/runs/multi/capabilities" },
   listEvalReviewedFunctions: { method: "GET", path: "/runs/multi/functions" },

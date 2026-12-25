@@ -147,12 +147,14 @@ def test_search_sends_the_brief_and_rerank_options(sent: Sent) -> None:
         schema_brief=False,
         enable_rerank=True,
         rerank_model="bge-reranker",
+        field_scope="all",
         context=CONTEXT,
     )
 
     assert sent.arguments["schema_brief"] is False
     assert sent.arguments["enable_rerank"] is True
     assert sent.arguments["rerank_model"] == "bge-reranker"
+    assert sent.arguments["field_scope"] == "all"
 
 
 def test_only_the_options_that_were_given_are_sent(sent: Sent) -> None:
@@ -164,6 +166,7 @@ def test_only_the_options_that_were_given_are_sent(sent: Sent) -> None:
     assert "include_columns" not in sent.arguments
     assert "schema_brief" not in sent.arguments
     assert "enable_rerank" not in sent.arguments
+    assert "field_scope" not in sent.arguments
 
 
 def test_search_returns_the_platform_result_unchanged(sent: Sent) -> None:

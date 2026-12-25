@@ -51,6 +51,7 @@ def search(
     schema_brief: bool | None = None,
     enable_rerank: bool | None = None,
     rerank_model: str | None = None,
+    field_scope: str | None = None,
     context: Context | None = None,
 ) -> Any:
     """Search one network, returning the platform's result verbatim.
@@ -58,6 +59,10 @@ def search(
     `schema_brief` defaults to true on the platform — a compact schema that is
     enough to write a query; pass False for property comments, primary keys and
     tags. `enable_rerank` and `rerank_model` control the rerank pass.
+
+    `field_scope` defaults to `relevant` on the platform: a wide object type
+    carries the properties the query is about, and names the rest in
+    `omitted_data_properties`. Pass `all` for every property in full.
     """
     ctx = context or resolve_context()
     arguments: dict[str, Any] = {"kn_id": kn_id, "query": query, "response_format": "json"}
@@ -68,6 +73,7 @@ def search(
         ("schema_brief", schema_brief),
         ("enable_rerank", enable_rerank),
         ("rerank_model", rerank_model),
+        ("field_scope", field_scope),
     ):
         if value is not None:
             arguments[name] = value

@@ -361,6 +361,52 @@ def test_relation_type_ids_remain_positional_while_index_listing_can_omit_them(
     assert deploy.bodies[2]["limit"] == 10
 
 
+def test_arguments_that_became_optional_keep_their_position(deploy: Deploy) -> None:
+    """`entry_shell` and the resolver's `query` were required in 0.3.0, so callers
+    pass them by position. Turning them keyword-only would break those calls."""
+    kn.execute_skill(KN, "skill-1", "python main.py", context=CONTEXT)
+    kn.execute_skill(KN, "skill-1", entry_point="main.py", arguments=["--dry-run"], context=CONTEXT)
+    kn.logic_property_resolver(KN, "order", "last month", [{"id": 1}], ["total"], context=CONTEXT)
+    kn.logic_property_resolver(
+        KN,
+        "order",
+        None,
+        [{"id": 1}],
+        ["total"],
+        dynamic_params={"total": {"month": "2026-11"}},
+        context=CONTEXT,
+    )
+
+    legacy, direct, asked, given = deploy.bodies
+    assert legacy["entry_shell"] == "python main.py"
+    assert "entry_shell" not in direct
+    assert direct["entry_point"] == "main.py"
+    assert direct["arguments"] == ["--dry-run"]
+    assert asked["query"] == "last month"
+    assert "query" not in given
+    assert given["dynamic_params"] == {"total": {"month": "2026-11"}}
+
+
+def test_cancel_action_execution_sends_its_reason(deploy: Deploy) -> None:
+    kn.cancel_action_execution(KN, "execution-1", reason="wrong target", context=CONTEXT)
+
+    assert deploy.paths[0] == "/api/agent-retrieval/v1/kn/cancel_action_execution"
+    assert deploy.bodies[0]["execution_id"] == "execution-1"
+    assert deploy.bodies[0]["reason"] == "wrong target"
+
+
+def test_the_contract_carries_both_editions_of_a_shared_route() -> None:
+    """Foundry documents `field_scope`, the Enterprise copy documents
+    `action_types`. A capture of either directory alone loses one of them."""
+    search = operation("search_schema")
+    assert {"object_types", "relation_types", "action_types", "metric_types"} <= set(
+        search["returns"]
+    )
+    assert "field_scope" in {f["name"] for f in search["body"]}
+    scope = next(f for f in search["body"] if f["name"] == "search_scope")
+    assert {"include_object_types", "include_action_types"} <= set(scope["fields"])
+
+
 def test_action_execution_results_pagination_is_optional(deploy: Deploy) -> None:
     kn.get_action_execution(KN, "execution-1", context=CONTEXT)
     kn.get_action_execution(

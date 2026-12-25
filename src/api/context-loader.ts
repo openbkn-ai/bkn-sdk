@@ -538,9 +538,12 @@ const RESPONSE_FORMAT_TOOLS = new Set([
   "get_logic_properties_values",
   "get_action_info",
   "get_action_execution",
+  "cancel_action_execution",
   "list_action_executions",
   "query_metric",
   "drill_through_metric",
+  "query_events",
+  "get_event",
   "run_cypher",
   "list_knowledge_networks",
   "get_kn_detail",
@@ -570,9 +573,12 @@ const KN_SCOPED_TOOLS = new Set([
   "get_action_info",
   "execute_action",
   "get_action_execution",
+  "cancel_action_execution",
   "list_action_executions",
   "query_metric",
   "drill_through_metric",
+  "query_events",
+  "get_event",
   "run_cypher",
   "get_kn_detail",
   "get_object_types",
@@ -772,7 +778,15 @@ export interface SearchSchemaOptions {
   rerankModel?: string;
   /** Add each data property's physical `column` (the `mapped_field` name). */
   includeColumns?: boolean;
+  /**
+   * How many data properties a wide object type carries. MCP tool default
+   * `relevant`: the ones the query is about in full, the rest by name in
+   * `omitted_data_properties`. `all` returns every property in full.
+   */
+  fieldScope?: SchemaFieldScope;
 }
+
+export type SchemaFieldScope = "relevant" | "all";
 
 /**
  * Turn a list of concept kinds into the contract's include flags: listed kinds
@@ -838,6 +852,7 @@ export async function searchSchema(
   if (opts.enableRerank !== undefined) args.enable_rerank = opts.enableRerank;
   if (opts.rerankModel) args.rerank_model = opts.rerankModel;
   if (opts.includeColumns !== undefined) args.include_columns = opts.includeColumns;
+  if (opts.fieldScope !== undefined) args.field_scope = opts.fieldScope;
   return callTool(ctx, knId, "search_schema", args);
 }
 

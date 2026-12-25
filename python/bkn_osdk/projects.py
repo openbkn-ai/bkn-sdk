@@ -131,6 +131,61 @@ class ConstructionProject:
             f"/file-concepts/{_segment(base_id)}/{_segment(file_id)}/{_segment(version_id)}"
         )
 
+    def preview_concept_reread(
+        self,
+        concepts: list[str] | None = None,
+        *,
+        instruction: str | None = None,
+        full_text: bool | None = None,
+    ) -> dict[str, Any]:
+        """Show what reading rows of the concept table again reads. It starts nothing.
+
+        Without concepts it describes the files that wait to be read again after
+        the user's corrections.
+        """
+        given = {"concepts": concepts, "instruction": instruction, "full_text": full_text}
+        body = request(
+            self.context,
+            _BASE + self._path("/concept-rereads/preview"),
+            method="POST",
+            body={name: value for name, value in given.items() if value is not None},
+        )
+        if not isinstance(body, dict):
+            raise BknError("Expected a project response object.")
+        return body
+
+    def record_changes(self, type_id: str) -> dict[str, Any]:
+        """Read what the last reading of an object type or a relation changed."""
+        return self._read(f"/concept-rereads/{_segment(type_id)}")
+
+    def records(
+        self,
+        object_id: str,
+        *,
+        q: str | None = None,
+        edited: bool | None = None,
+        offset: int | None = None,
+        limit: int | None = None,
+    ) -> dict[str, Any]:
+        """Read the records of an object type that files build, with the users' edits."""
+        return self._read(
+            f"/records/{_segment(object_id)}", q=q, edited=edited, offset=offset, limit=limit
+        )
+
+    def links(
+        self,
+        relation_id: str,
+        *,
+        q: str | None = None,
+        edited: bool | None = None,
+        offset: int | None = None,
+        limit: int | None = None,
+    ) -> dict[str, Any]:
+        """Read the links of a relation, with those that users added and deleted."""
+        return self._read(
+            f"/links/{_segment(relation_id)}", q=q, edited=edited, offset=offset, limit=limit
+        )
+
     def draft(self) -> dict[str, Any]:
         return self._read("/draft")
 
