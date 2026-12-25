@@ -1,11 +1,59 @@
 {
   "operations": [
     {
+      "path": "/api/agent-retrieval/v1/kn/cancel_action_execution",
+      "method": "POST",
+      "operation": "cancel_action_execution",
+      "summary": "终止行动执行",
+      "description": "终止一次 `pending` / `running` 的行动执行。已执行完的对象保留结果、**不会撤销**， 尚未执行的记为已取消。`reason` 写进执行日志，便于事后追溯。 - 执行已结束（`completed` / `failed`）或已取消：返回 400，消息里带当前状态。 - `execution_id` 不存在：返回 404。 这两种情况重试都不会改变结果。终止后用 `get_action_execution` 确认状态为 `cancelled`，并查看哪些对象已经执行过。",
+      "query": [
+        {
+          "name": "response_format",
+          "type": "string",
+          "required": false,
+          "description": "",
+          "enum": [
+            "json",
+            "toon"
+          ]
+        }
+      ],
+      "body": [
+        {
+          "name": "kn_id",
+          "type": "string",
+          "required": true,
+          "description": "知识网络 ID。"
+        },
+        {
+          "name": "execution_id",
+          "type": "string",
+          "required": true,
+          "description": "要终止的执行 ID，来自 `execute_action` 或 `list_action_executions`。"
+        },
+        {
+          "name": "reason",
+          "type": "string",
+          "required": false,
+          "description": "终止原因，写进执行日志。"
+        }
+      ],
+      "declares_context": false,
+      "returns": [
+        "cancelled_count",
+        "completed_count",
+        "execution_id",
+        "message",
+        "status"
+      ],
+      "source": "action.yaml"
+    },
+    {
       "path": "/api/agent-retrieval/v1/kn/execute_action",
       "method": "POST",
       "operation": "execute_action",
       "summary": "触发行动执行（异步）",
-      "description": "执行对象实例操作、关系操作或独立工具行动。**异步**：返回 `execution_id` 即代表已受理，执行结果用 `get_action_execution` 轮询。 `dynamic_params` 按 `get_action_info` 返回的 `_dynamic_tools[].parameters.properties.dynamic_params` 填写；该 Schema 已根据行动类 中 `value_from=input` 的映射生成。修改或删除对象实例必须传 `_instance_identities` 指定具体目标； 适用条件只验证所选实例，不能代替目标身份。新建对象实例使用 `object_input` 填写已映射的新实例属性；建立或解除关系使用 `relation_target` 指定一对起点 和终点实例；独立工具行动不传目标身份。具体必填字段以 `get_action_info` 返回的执行参数 schema 为准。 必须提供有效的 `bkn_context`；缺失或传空时，执行前返回 400 `conversation_required`，附 `required_action: create_conversation`。 平台明确关闭证据采集时，`bkn_start_interaction` 不签发 ID，本接口可不带 `bkn_context` 执行，且不生成受管 Trace 记录。 Trace Core 基础设施故障时，本接口经只读探测确认后可不带上下文执行， 并标记本次调用未记录 Trace。",
+      "description": "执行对象实例操作、关系操作或独立工具行动。**异步**：返回 `execution_id` 即代表已受理，执行结果用 `get_action_execution` 轮询。 `dynamic_params` 按 `get_action_info` 返回的 `_dynamic_tools[].parameters.properties.dynamic_params` 填写；该 Schema 已根据行动类 中 `value_from=input` 的映射生成。修改或删除对象实例必须传 `_instance_identities` 指定具体目标； 适用条件只验证所选实例，不能代替目标身份。新建对象实例使用 `object_input` 填写已映射的新实例属性；建立或解除关系使用 `relation_target` 指定一对起点 和终点实例；独立工具行动不传目标身份。具体必填字段以 `get_action_info` 返回的执行参数 schema 为准。 直接 REST 调用可省略 `bkn_context`，按当前调用者身份完成鉴权和业务权限校验后执行， 不要求建立 MCP 会话，也不创建受管 Trace 记录。此行为不改变外部 MCP 的会话要求。 显式提供非空 `bkn_context` 时，仍须通过会话、交互和操作校验；不完整、无效或无权限的 上下文会在执行前拒绝，不会退回无上下文执行。 平台明确关闭证据采集，或 Trace Core 基础设施故障且符合现有降级条件时， 沿用既有的执行与 Trace 可用性标记逻辑。",
       "query": [
         {
           "name": "response_format",
@@ -22,6 +70,10 @@
         {
           "name": "relation_target",
           "type": "object",
+          "fields": [
+            "source_identity",
+            "target_identity"
+          ],
           "required": false,
           "description": "One explicit directed instance pair. Keys are defined by the endpoint object primary keys. No implicit pairing or cross join."
         },
@@ -54,12 +106,38 @@
           "type": "object",
           "required": false,
           "description": "动态参数取值，对应行动定义中 `value_from=input` 的参数。完整性校验在 下游 ontology-query 完成。"
+        },
+        {
+          "name": "idempotency_key",
+          "type": "string",
+          "required": false,
+          "description": "首次发起受管控行动时必填，为本次业务操作提供唯一键。重试同一次操作时复用该值，新操作使用新键。"
+        },
+        {
+          "name": "governance_request_id",
+          "type": "string",
+          "required": false,
+          "description": "治理请求 ID。请求就绪后续执行时，连同 `governance_plan_digest` 与相同的行动参数传回。"
+        },
+        {
+          "name": "governance_permit_id",
+          "type": "string",
+          "required": false,
+          "description": "与治理请求绑定的单次执行许可 ID，可省略。"
+        },
+        {
+          "name": "governance_plan_digest",
+          "type": "string",
+          "required": false,
+          "description": "审批计划的 SHA-256 小写十六进制摘要，取自首次发起时的响应。"
         }
       ],
       "declares_context": true,
       "returns": [
         "created_at",
         "execution_id",
+        "governance_plan_digest",
+        "governance_request_id",
         "message",
         "status"
       ],
@@ -69,8 +147,8 @@
       "path": "/api/agent-retrieval/v1/kn/execute_skill",
       "method": "POST",
       "operation": "execute_skill",
-      "summary": "在沙箱内执行 Skill 入口命令",
-      "description": "把 Skill 包投进沙箱会话解压，执行 `entry_shell` 指定的入口命令，回收 `exit_code` / `stdout` / `stderr`。 **`entry_shell` 必须取自 SKILL.md 声明的入口**，先用 `get_skill_content` 读清楚再调；这条接口不校验命令与 Skill 的对应关系。 授权由 execution-factory 按账户强制：必须拥有该 Skill 的 `execute` 权限； `public_access` 只代表公开读取，不能替代执行权限。无权限返回 403。 `stdout` / `stderr` 各自超过 8000 字符会截断（`truncated=true`）。 必须提供有效的 `bkn_context`；缺失或传空时，执行前返回 400 `conversation_required`，附 `required_action: create_conversation`。 平台明确关闭证据采集时，`bkn_start_interaction` 不签发 ID，本接口可不带 `bkn_context` 执行，且不生成受管 Trace 记录。 Trace Core 基础设施故障时，本接口经只读探测确认后可不带上下文执行， 并标记本次调用未记录 Trace。 **本端点由技能执行总闸控制**：`EXECUTE_SKILL_ENABLED=true` 时才注册这条 路由，同名 MCP 工具也才出现在 `tools/list` 与 `GET /mcp/info`。默认关闭， 此时这条路径返回 404——「这个部署没有技能执行能力」在路由表上成立。 （旧名 `MCP_EXECUTE_SKILL_ENABLED` 仍被识别，用于兼容已按旧名配置的部署。）",
+      "summary": "在沙箱内执行 Skill 的 Python 脚本",
+      "description": "把 Skill 包投进沙箱会话解压，用 Python 执行 `entry_point` 指定的脚本（命令行参数 放在 `arguments`），回收 `exit_code` / `stdout` / `stderr`。只支持 Python； `get_skill_content` 返回 `runtime.executable=false` 的 Skill 不可执行。 **`entry_point` 必须取自 SKILL.md 声明的入口，或 `get_skill_content` 返回的 `runtime.entry_points`**，先读清楚再调。路径由 execution-factory 校验：必须是包内的 `.py` 文件，否则返回 400。 **`entry_shell` 已弃用**：仍接受 `python <脚本> [参数]` 的形式，Context Loader 会 把它转换成 `entry_point` + `arguments` 再发给 execution-factory；无法转换的写法 （如 `bash run.sh`、含 shell 语法）原样转发，由 execution-factory 拒绝并说明原因。 `entry_shell` 自带参数，不能与 `entry_point` 或 `arguments` 同时传。 授权由 execution-factory 按账户强制：必须拥有该 Skill 的 `execute` 权限； `public_access` 只代表公开读取，不能替代执行权限。无权限返回 403。 `stdout` / `stderr` 各自超过 8000 字符会截断（`truncated=true`）。 直接 REST 调用可省略 `bkn_context`，按当前调用者身份完成鉴权和业务权限校验后执行， 不要求建立 MCP 会话，也不创建受管 Trace 记录。此行为不改变外部 MCP 的会话要求。 显式提供非空 `bkn_context` 时，仍须通过会话、交互和操作校验；不完整、无效或无权限的 上下文会在执行前拒绝，不会退回无上下文执行。 平台明确关闭证据采集，或 Trace Core 基础设施故障且符合现有降级条件时， 沿用既有的执行与 Trace 可用性标记逻辑。 **本端点由技能执行总闸控制**：`EXECUTE_SKILL_ENABLED=true` 时才注册这条 路由，同名 MCP 工具也才出现在 `tools/list` 与 `GET /mcp/info`。默认关闭， 此时这条路径返回 404——「这个部署没有技能执行能力」在路由表上成立。 （旧名 `MCP_EXECUTE_SKILL_ENABLED` 仍被识别，用于兼容已按旧名配置的部署。）",
       "query": [],
       "body": [
         {
@@ -86,10 +164,22 @@
           "description": ""
         },
         {
+          "name": "entry_point",
+          "type": "string",
+          "required": false,
+          "description": "要运行的 Python 脚本，技能包内的相对路径，取自 SKILL.md 声明的入口或 `get_skill_content` 返回的 `runtime.entry_points`。必须是包内的 `.py` 文件。"
+        },
+        {
+          "name": "arguments",
+          "type": "array",
+          "required": false,
+          "description": "脚本的命令行参数，一个元素一个参数，不带 shell 引号。参数里不允许出现 `;` `&` `|` 或换行符（沙箱按这些字符拆分命令行，引号也不起作用）。"
+        },
+        {
           "name": "entry_shell",
           "type": "string",
-          "required": true,
-          "description": "沙箱内执行的入口命令，取自 SKILL.md 声明的入口。技能包已解压到工作目录， 命令相对该目录执行。"
+          "required": false,
+          "description": "已弃用，请改用 `entry_point` + `arguments`。只接受 `python <脚本> [参数]` 的形式，不支持 Shell/Bash 入口；参数写在它自己里面，不能与 `entry_point` 或 `arguments` 同传。"
         },
         {
           "name": "timeout",
@@ -117,7 +207,7 @@
       "method": "POST",
       "operation": "execute_tool",
       "summary": "执行一个已发布函数工具",
-      "description": "REST lifecycle context is optional, as for search_schema. Missing or empty bkn_context permits ad-hoc execution without depending on Trace Core or capture policy. Explicit nonempty context remains validated. Authentication, network execute permission and mounted-tool authorization still apply. MCP managed execution continues to require conversation/interaction IDs. 以知识网络托管代理执行工具，返回工具的原始响应；真实调用者仍用于网络级鉴权和审计。 `toolbox_id` 与 `tool_id` 必须取自 `search_capabilities`（`owner_id` / `capability_id`）；`arguments` 按其返回的 `input_schema` 填，只放业务参数——令牌、会话 id 等传输信息由平台携带，写进 `arguments` 既不生效也会被记进调用参数。 **函数自身报错同样是 200**：调用成功不等于业务成功，需读响应体判断。 工具未挂载、已停用、所属工具箱/MCP Server 未发布、代理未同步，或调用者没有知识网络 `execute` 权限时会拒绝，`message` 说明原因，请求不会执行目标工具。 缺少或传空 `bkn_context` 返回 400 `conversation_required`，并附 `required_action: create_conversation`；执行前应先建立受管 Interaction。 平台明确关闭证据采集时，此上下文要求不适用。 Trace Core 基础设施故障且只读探测确认不可用时，此要求也不适用， 本次执行会标记为未记录 Trace。",
+      "description": "REST lifecycle context is optional, as for search_schema. Missing or empty bkn_context permits ad-hoc execution without depending on Trace Core or capture policy. Explicit nonempty context remains validated. Authentication, network execute permission and mounted-tool authorization still apply. MCP managed execution continues to require conversation/interaction IDs. 以知识网络托管代理执行工具，返回工具的原始响应；真实调用者仍用于网络级鉴权和审计。 `toolbox_id` 与 `tool_id` 必须取自 `search_capabilities`（`owner_id` / `capability_id`）；`arguments` 按其返回的 `input_schema` 填，只放业务参数——令牌、会话 id 等传输信息由平台携带，写进 `arguments` 既不生效也会被记进调用参数。 **函数自身报错同样是 200**：调用成功不等于业务成功，需读响应体判断。 工具未挂载、已停用、所属工具箱/MCP Server 未发布、代理未同步，或调用者没有知识网络 `execute` 权限时会拒绝，`message` 说明原因，请求不会执行目标工具。 给了非空 `bkn_context` 却缺少 `conversation_id` 返回 400 `conversation_required`， 缺少 `interaction_id` 返回 400 `interaction_required`。 Trace Core 基础设施故障时照常执行，本次执行标记为未记录 Trace。",
       "query": [],
       "body": [
         {
@@ -143,6 +233,15 @@
           "type": "object",
           "required": true,
           "description": "工具的业务入参，按 `search_capabilities` 返回的 `input_schema` 填写。"
+        },
+        {
+          "name": "argument_format",
+          "type": "string",
+          "required": false,
+          "description": "`arguments` 的写法，仅 REST 支持。不传时 `arguments` 是扁平的业务参数；`http` 表示 `arguments` 已按 HTTP 位置分成 `header`、`query`、`path`、`body` 四组。",
+          "enum": [
+            "http"
+          ]
         }
       ],
       "declares_context": true,
@@ -154,7 +253,7 @@
       "method": "POST",
       "operation": "explore_subgraph",
       "summary": "从起点探索关联子图",
-      "description": "不需要预先知道拓扑：给起点对象类、方向与最大跳数，引擎沿概念定义的关系散开， 返回命中的对象与它们之间的路径。 **分页与排序作用于起点**：`limit: 10` 表示从至多 10 个起点出发。每个起点散出 多少条路径由拓扑决定。每次请求独立读取一页起点，翻页时调整 `offset`。 Context Loader 会尝试获取起点总数。取得总数时返回 `total_count`，已确认零命中时返回 `0`。 **`path_length` 必填，取 1-3**，缺失或越界都在 Context Loader 侧返回 400。 下界必须拦在这里：`path_length` 为 0 时下游不报错，只返回空子图，会被读成 「什么都没连上」。路径数随跳数快速增长，先从 1-2 起步，不够再加。 **`condition` 只过滤起点**，不约束路径上的其他对象类。要约束中间节点就说明 路径其实是已知的，改用 `query_instance_subgraph` 逐节点加条件。 **`isolated_objects` 是有效结论不是失败**：它明确回答了「这些起点在给定方向与 跳数内没有关联」。不要因为它有值就重试或改问法。 **取主键**：与 `query_instance_subgraph` 一致，对象主键在 `_instance_identity` 里，可直接喂给 [action.yaml](action.yaml) 或 [logic-property.yaml](logic-property.yaml)。",
+      "description": "不需要预先知道拓扑：给起点对象类、方向与最大跳数，引擎沿概念定义的关系散开， 返回命中的对象与它们之间的路径。 **分页与排序作用于起点**：`limit: 10` 表示从至多 10 个起点出发。每个起点散出 多少条路径由拓扑决定。每次请求独立读取一页起点，翻页时调整 `offset`。 Context Loader 会尝试获取起点总数。取得总数时返回 `total_count`，已确认零命中时返回 `0`。 **`path_length` 必填，取 1-3**，缺失或越界都在 Context Loader 侧返回 400。 下界必须拦在这里：`path_length` 为 0 时下游不报错，只返回空子图，会被读成 「什么都没连上」。路径数随跳数快速增长，先从 1-2 起步，不够再加。 **`condition` 只过滤起点**，不约束路径上的其他对象类。要约束中间节点就说明 路径其实是已知的，改用 `query_instance_subgraph` 逐节点加条件。 **`isolated_objects` 是有效结论不是失败**：它明确回答了「这些起点在给定方向与 跳数内没有关联」。不要因为它有值就重试或改问法。 **某个关系类映射的数据资源已不存在时**，探索跳过它，并在 `skipped_relation_types` 里列出关系类 ID 与缺失的资源 ID；其余关系类照常返回。需要指定关系类路径的 `query_instance_subgraph` 没有这个宽容：路径上某条边的资源不存在时请求失败， 错误信息含该关系类 ID 与资源 ID。 **取主键**：与 `query_instance_subgraph` 一致，对象主键在 `_instance_identity` 里，可直接喂给 [logic-property.yaml](logic-property.yaml)。",
       "query": [
         {
           "name": "kn_id",
@@ -206,6 +305,13 @@
         {
           "name": "condition",
           "type": "object",
+          "fields": [
+            "field",
+            "operation",
+            "sub_conditions",
+            "value",
+            "value_from"
+          ],
           "required": false,
           "description": "过滤条件。逻辑算子（`and` / `or`）用 `sub_conditions` 组合；叶子条件用 `field` + `operation` + `value` + `value_from`。`value` 与 `value_from` 必须成对出现，`value_from` 目前只支持 `const`。 可用算子以对象类的 `condition_operations` 为准，见 [kn-explore.yaml](kn-explore.yaml)。"
         },
@@ -252,6 +358,7 @@
         "objects",
         "overall_ms",
         "relation_paths",
+        "skipped_relation_types",
         "total_count",
         "warnings"
       ],
@@ -347,6 +454,10 @@
         {
           "name": "relation_target",
           "type": "object",
+          "fields": [
+            "source_identity",
+            "target_identity"
+          ],
           "required": false,
           "description": "One explicit directed instance pair. Keys are defined by the endpoint object primary keys. No implicit pairing or cross join."
         },
@@ -393,8 +504,9 @@
       "path": "/api/agent-retrieval/v1/kn/get_kn_detail",
       "method": "POST",
       "operation": "get_kn_detail",
+      "note": "专业版及以上还返回 `action_types`、`action_type_count`（行动类，随 `detail_level` 裁剪）和 `mounted_capabilities`（已挂载能力的计数）。",
       "summary": "获取知识网络详情",
-      "description": "返回一张知识网络的概念全景：概念组、对象类、关系类、行动类。 **`detail_level` 决定返回多少**： | 级别 | 保留 | 剥掉 | |---|---|---| | `brief` | 网络的 `name` / `comment`、概念组、`mounted_capabilities`，以及 `object_type_count` / `relation_type_count` / `action_type_count` | 三个概念数组（回 `null`）；也不做逐对象类的属性授权读取，几 KB | | `summary`（默认） | 骨架 + 每个属性的 `name` / `type` | 属性的 `display_name` / `comment` / `mapped_field` / `condition_operations`，逻辑属性的 `data_source` / `parameters`，关系类的 `mapping_rules` 与起终点对象类详情 | | `full` | 全部 | —— | 两种级别都会**去掉 `concept_groups` 里嵌套的对象类 / 关系类 / 行动类副本**： 这些是顶层数组的重复拷贝，概念组只保留 `object_type_ids` 作为分组边界。 两种级别都**不带 BKN 3.0 声明**，这些只由 `search_schema` 给出：对象类、关系类、 行动类的 `aliases`；对象类属性和间接关系 `mapping_rules.properties` 中关系属性的 `aliases` / `semantic` / `required` / `constraints`；关系类的 `reverse_name` / `cardinality` / `constraints` / `verification`。关系类的 `lifecycle`、`importance`、 `fallback_for` 保留：它们说明弃用的关系由谁替代、哪条是替代路径，缺了调用方可能把 主关系和替代路径的结果相加。 被剥掉的细节按需用 `get_object_types` / `get_relation_types` 取回。 对象类条目带 `related_metric_count`（该对象类下已建模指标数），`>0` 才值得 为取指标下钻。 顶层带 `mounted_capabilities`：该网络已挂载的 Skill 与工具按类型计数。两个 `detail_level` 都会返回——它是网络的形状，不是可以剥掉的细节。同样只给计数： 要具体能力用 `search_capabilities`。 **超过 200 个对象类、或超过 600 个关系类的网络只返回导航壳**，两个 `detail_level` 都是：此时 `object_types` / `relation_types` / `action_types` **均回 `null`**，改由 `object_type_count` / `relation_type_count` / `action_type_count` 给出数量， `notice` 说明原因与下一步。概念组与 `mounted_capabilities` 照常返回。 **该网络没划概念组时**（存在这种网：一千个对象类、零个概念组），`concept_groups` 为空，`notice` 改为让调用方直接调 `search_schema` 按语义召回——把人指向一个空字段 等于没给出路。 这不是分页。一张一千对象类的网，summary 也有一兆多，翻页只是把同样的体积分几次 搬运；而按名称序翻页等于对知识模型做线性扫描。该规模下的路径是：从 `concept_groups` 选出 1-3 个相关分组，用 [schema-search.yaml](schema-search.yaml) 的 `search_schema` 配合 `search_scope.concept_groups` 收敛，再用 `get_object_types` 按 ID 取细节。 非 `main` 分支暂不支持通过 `search_schema` 召回概念。此时用相同 `branch` 调 `get_object_types`，不传 `ids` 按页列举对象类索引，再带选中的 `ids` 读取完整定义和关联指标。 收窄发生在逐对象类的属性授权读取之前：那一步每个对象类一次下游调用，为一份 不会返回的列表付这个代价没有意义。 **返回体积另有上限：约 30000 字符**，按调用方实际读到的格式（JSON 或 TOON）计数， `summary` 与 `full` 都受限。个数在上限以内的网络，summary 仍可能有二十多万字符， 宿主会把它转存成文件、截断或直接丢弃，调用方在不知情的情况下丢掉部分模型。超过时 逐级收窄，并在 `notice` 里说明： 1. **大纲**：三个概念数组都在，对象类去掉 `data_properties` / `logic_properties` / `effective_permissions` 与说明文字，改给 `data_property_count` / `logic_property_count`；关系类保留起终点，去掉映射规则。要属性用 `get_object_types` 按 ID 取。 2. **导航壳**：大纲仍超过上限时，返回与 `brief` 相同的导航壳；壳本身仍超过上限时， 再去掉各概念组的 `object_type_ids`。 体积收窄发生在属性授权读取之后、证据快照之前，证据记录的就是调用方拿到的内容。",
+      "description": "返回一张知识网络的概念全景：概念组、对象类、关系类。 **`detail_level` 决定返回多少**： | 级别 | 保留 | 剥掉 | |---|---|---| | `brief` | 网络的 `name` / `comment`、概念组，以及 `object_type_count` / `relation_type_count` | 两个概念数组（回 `null`）；也不做逐对象类的属性授权读取，几 KB | | `compact` | 全部对象类（属性的名称、类型、显示名，主键与受限标记）和全部关系类（起点、名称、终点），用紧凑写法，见下 | `data_source`、`comment`、映射规则、查询算子、关系类 ID、概念组的 `object_type_ids` | | `summary`（默认） | 骨架 + 每个属性的 `name` / `type` | 属性的 `display_name` / `comment` / `mapped_field` / `condition_operations`，逻辑属性的 `data_source` / `parameters`，关系类的 `mapping_rules` 与起终点对象类详情 | | `full` | 全部 | —— | **`compact` 是给 Agent 写查询用的**：Agent 的每次模型调用都会把这份返回重发一遍，体积 按调用次数重复计费。它把每个对象类的属性写成一个字符串，每条关系也写成一个字符串， 同一张 31 个对象类、91 个关系类的网约 1.7 万字符；同一张网的 `summary` 超过上限， 去掉全部属性后仍有约 2.6 万字符。完整返回时带 `schema_complete: true`，表示全部 对象类、属性、关系类都在这里，不必再查；放不进约 30000 字符时直接返回导航壳。 各级别都会**去掉 `concept_groups` 里嵌套的对象类 / 关系类副本**： 这些是顶层数组的重复拷贝，概念组只保留 `object_type_ids` 作为分组边界。 各级别都**不带 BKN 3.0 声明**，这些只由 `search_schema` 给出：对象类、关系类的 `aliases`；对象类属性和间接关系 `mapping_rules.properties` 中关系属性的 `aliases` / `semantic` / `required` / `constraints`；关系类的 `reverse_name` / `cardinality` / `constraints` / `verification`。关系类的 `lifecycle`、`importance`、 `fallback_for` 保留：它们说明弃用的关系由谁替代、哪条是替代路径，缺了调用方可能把 主关系和替代路径的结果相加。 被剥掉的细节按需用 `get_object_types` / `get_relation_types` 取回。 **超过 200 个对象类、或超过 600 个关系类的网络只返回导航壳**，所有 `detail_level` 都是：此时 `object_types` / `relation_types` **均回 `null`**，改由 `object_type_count` / `relation_type_count` 给出数量， `notice` 说明原因与下一步。概念组照常返回。 **该网络没划概念组时**（存在这种网：一千个对象类、零个概念组），`concept_groups` 为空，`notice` 改为让调用方直接调 `search_schema` 按语义召回——把人指向一个空字段 等于没给出路。 这不是分页。一张一千对象类的网，summary 也有一兆多，翻页只是把同样的体积分几次 搬运；而按名称序翻页等于对知识模型做线性扫描。该规模下的路径是：从 `concept_groups` 选出 1-3 个相关分组，用 [schema-search.yaml](schema-search.yaml) 的 `search_schema` 配合 `search_scope.concept_groups` 收敛，再用 `get_object_types` 按 ID 取细节。 非 `main` 分支暂不支持通过 `search_schema` 召回概念。此时用相同 `branch` 调 `get_object_types`，不传 `ids` 按页列举对象类索引，再带选中的 `ids` 读取完整定义。 收窄发生在逐对象类的属性授权读取之前：那一步每个对象类一次下游调用，为一份 不会返回的列表付这个代价没有意义。 **返回体积另有上限：约 30000 字符**，按调用方实际读到的格式（JSON 或 TOON）计数， `compact`、`summary` 与 `full` 都受限。个数在上限以内的网络，summary 仍可能有二十多万字符， 宿主会把它转存成文件、截断或直接丢弃，调用方在不知情的情况下丢掉部分模型。超过时 逐级收窄（`compact` 跳过大纲，直接到导航壳），并在 `notice` 里说明： 1. **大纲**：三个概念数组都在，对象类去掉 `data_properties` / `logic_properties` / `effective_permissions` 与说明文字，改给 `data_property_count` / `logic_property_count`；关系类保留起终点，去掉映射规则。要属性用 `get_object_types` 按 ID 取。 2. **导航壳**：大纲仍超过上限时，返回与 `brief` 相同的导航壳；壳本身仍超过上限时， 再去掉各概念组的 `object_type_ids`。 体积收窄发生在属性授权读取之后、证据快照之前，证据记录的就是调用方拿到的内容。",
       "query": [
         {
           "name": "response_format",
@@ -427,6 +539,7 @@
           "description": "详情级别，见端点说明。",
           "enum": [
             "brief",
+            "compact",
             "summary",
             "full"
           ]
@@ -438,6 +551,7 @@
         "action_types",
         "comment",
         "concept_groups",
+        "dangling_object_type_ids",
         "id",
         "mounted_capabilities",
         "name",
@@ -445,7 +559,8 @@
         "object_type_count",
         "object_types",
         "relation_type_count",
-        "relation_types"
+        "relation_types",
+        "schema_complete"
       ],
       "source": "kn-explore.yaml"
     },
@@ -453,8 +568,9 @@
       "path": "/api/agent-retrieval/v1/kn/get_object_types",
       "method": "POST",
       "operation": "get_object_types",
+      "note": "专业版及以上每个对象类还带 `related_metrics`（可用的指标）。",
       "summary": "按 ID 批量取对象类完整定义",
-      "description": "取 `get_kn_detail` 在 summary 级别剥掉的对象类细节：属性的 `mapped_field` （物理列名）、`condition_operations`（该属性可用的查询算子）、 逻辑属性的 `data_source` 与 `parameters`。与 `get_kn_detail` 相同，不带对象类与属性的 BKN 3.0 声明（`aliases` / `semantic` / `required` / `constraints`），用 `search_schema` 取。 同时返回 `related_metrics`——挂在该对象类下的已发布实例集合指标。这是 Agent 选指标的权威清单，选定后统一走 `query_metric`。`logic_properties` 只包含 Cypher 逻辑属性，通过 [logic-property.yaml](logic-property.yaml) 的 `logic-property-resolver` 按对象实例求值；二者不建立绑定关系。 `ids` 里既可以传对象类 ID，也可以传对象类名（ID 优先，名称仅作兜底）； 匹配不到的 ID 原样回填在 `missing` 里，不报错。属性的 `display_name` （纯 UI 标签）在本接口也会被去掉。 **不传 `ids` 就是列举对象类索引**：按名称升序返回一页，每条只有 `id` / `name` / `comment` / `tags` / `data_source`，**没有 `data_properties`、 `logic_properties` 与 `related_metrics`**。`limit` 默认 50、上限 200，响应带 `total_count`（当前账号可见总数）与 `next_offset`（走完最后一页即不再出现， 别自己用 `offset + len` 推）。 这是给拿不到 ID 的调用方准备的——`get_kn_detail` 对超过上限的网络只回导航壳， 那条路给不出 ID。挑好之后把 ID 传回本接口取完整定义。传了 `ids` 则 `offset` / `limit` 无效。 索引而非定义，是因为完整定义在大网络上一条约 60KB：一页 20 条就超过一兆， 正是导航壳要避免的那种返回值；而且每条还要付一次属性级授权读取。索引条目 只有几百字节，且一次下游读取就能取回整页。",
+      "description": "取 `get_kn_detail` 在 summary 级别剥掉的对象类细节：属性的 `mapped_field` （物理列名）、`condition_operations`（该属性可用的查询算子）、 逻辑属性的 `data_source` 与 `parameters`。与 `get_kn_detail` 相同，不带对象类与属性的 BKN 3.0 声明（`aliases` / `semantic` / `required` / `constraints`），用 `search_schema` 取。 `logic_properties` 是 Cypher 取值的逻辑属性（`type` 为 `cypher`，`data_source` 为 `{type: cypher, statement}`），通过 [logic-property.yaml](logic-property.yaml) 的 `logic-property-resolver` 按对象实例求值。 `ids` 里既可以传对象类 ID，也可以传对象类名（ID 优先，名称仅作兜底）； 匹配不到的 ID 原样回填在 `missing` 里，不报错。属性的 `display_name` （纯 UI 标签）在本接口也会被去掉。 **`fields` 只取指定属性**：和 `ids` 一起传时，每个对象类只保留名称（精确匹配）在 `fields` 里的数据属性与逻辑属性，`primary_keys` 不变。用来补取 `search_schema` 在宽对象类上省略的属性 （`omitted_data_properties`）。对象类没有、或当前账号看不到的属性名列在 `missing_fields`， 两种情况不区分。不传 `ids` 时 `fields` 无效。 **不传 `ids` 就是列举对象类索引**：按名称升序返回一页，每条只有 `id` / `name` / `comment` / `tags` / `data_source`，**没有 `data_properties`、 `logic_properties`**，`comment` 只保留前 120 个字符。`limit` 默认 50、上限 200，响应带 `total_count`（当前账号可见总数）与 `next_offset`（走完最后一页即不再出现， 别自己用 `offset + len` 推）。单页内容超过约 30000 字符时提前截断，`next_offset` 指向截断处，`notice` 说明原因。 这是给拿不到 ID 的调用方准备的——`get_kn_detail` 对超过上限的网络只回导航壳， 那条路给不出 ID。挑好之后把 ID 传回本接口取完整定义。传了 `ids` 则 `offset` / `limit` 无效。 索引而非定义，是因为完整定义在大网络上一条约 60KB：一页 20 条就超过一兆， 正是导航壳要避免的那种返回值；而且每条还要付一次属性级授权读取。索引条目 只有几百字节，且一次下游读取就能取回整页。",
       "query": [
         {
           "name": "response_format",
@@ -478,13 +594,19 @@
           "name": "branch",
           "type": "string",
           "required": false,
-          "description": "对象类与关联指标所属的知识网络分支；省略时使用 main。"
+          "description": "对象类所属的知识网络分支；省略时使用 main。"
         },
         {
           "name": "ids",
           "type": "array",
           "required": false,
           "description": "要下钻的对象类 ID 列表（取自 `get_kn_detail` 或本接口的列举模式）。也接受 名称作为兜底匹配。**留空即切换到列举模式**，不再返回 400。"
+        },
+        {
+          "name": "fields",
+          "type": "array",
+          "required": false,
+          "description": "只返回这些属性（数据属性或逻辑属性，按名称精确匹配），`primary_keys` 不变。仅在传了 `ids` 时有效；不传返回全部属性。没有或看不到的属性名列在响应的 `missing_fields`。"
         },
         {
           "name": "offset",
@@ -496,13 +618,14 @@
           "name": "limit",
           "type": "integer",
           "required": false,
-          "description": "列举的单页条数，默认 50、上限 200。仅在不传 `ids` 时有效。索引条目只有 几百字节，所以比按 ID 取定义时能装得多。超过上限不报错，按上限返回， 并在响应的 `notice` 里说明——一页比你要的短却什么都不说，会被读成 「这张网就这么大」。"
+          "description": "列举的单页条数，默认 50、上限 200。仅在不传 `ids` 时有效。索引条目只有 几百字节，所以比按 ID 取定义时能装得多。超过上限不报错，按上限返回， 并在响应的 `notice` 里说明——一页比你要的短却什么都不说，会被读成 「这张网就这么大」。单页内容超过约 30000 字符时也会提前截断，同样在 `notice` 里说明。"
         }
       ],
       "declares_context": true,
       "returns": [
         "kn_id",
         "missing",
+        "missing_fields",
         "next_offset",
         "notice",
         "object_types",
@@ -582,7 +705,7 @@
       "method": "POST",
       "operation": "get_skill_content",
       "summary": "读 SKILL.md 正文与包内文件清单",
-      "description": "返回 Skill 主文档 `SKILL.md` 的正文，以及技能包内的文件清单 （`files[].rel_path`）。Skill 的用法与入口命令都写在正文里。 需要某个附属文件的内容时再调 `read_skill_file` 单取，不必整包下载。 正文超过 40000 字符会截断，此时 `truncated=true` 并带 `message` 说明。",
+      "description": "返回 Skill 主文档 `SKILL.md` 的正文，以及技能包内的文件清单 （`files[].rel_path`）。Skill 的用法写在正文里。 同时返回 `runtime`，说明平台能否执行这个 Skill（目前只有 Python 一种运行时）： `executable=true` 时，`runtime.entry_points` 列出包内可作 `entry_point` 的 `.py` 文件；`executable=false`（例如包里只有 Shell/Bash 脚本）时，`runtime.reason` 给出原因，`message` 也会说明，该 Skill 只能阅读，不应再调 `execute_skill`。 需要某个附属文件的内容时再调 `read_skill_file` 单取，不必整包下载。 正文超过 40000 字符会截断，此时 `truncated=true` 并带 `message` 说明。",
       "query": [
         {
           "name": "response_format",
@@ -614,6 +737,7 @@
         "content",
         "files",
         "message",
+        "runtime",
         "skill_id",
         "status",
         "truncated"
@@ -671,7 +795,9 @@
           "description": "按触发方式过滤。",
           "enum": [
             "manual",
-            "scheduled"
+            "scheduled",
+            "agent",
+            "event"
           ]
         },
         {
@@ -862,8 +988,8 @@
         {
           "name": "query",
           "type": "string",
-          "required": true,
-          "description": "用户查询。需要包含时间范围、统计维度、业务上下文，用于生成 `dynamic_params`。信息不足会导致 400 缺参。"
+          "required": false,
+          "description": "用户查询。需要包含时间范围、统计维度、业务上下文，用于生成 `dynamic_params`。信息不足会导致 400 缺参。 所请求的逻辑属性有 input 参数时必填；都没有 input 参数时可省略。"
         },
         {
           "name": "_instance_identities",
@@ -875,7 +1001,13 @@
           "name": "properties",
           "type": "array",
           "required": true,
-          "description": "要求值的 Cypher 逻辑属性名列表（`cypher`）。对象指标请使用 `query_metric`。"
+          "description": "要求值的逻辑属性名列表（`cypher`）。"
+        },
+        {
+          "name": "dynamic_params",
+          "type": "object",
+          "required": false,
+          "description": "调用方自己给出的参数值，按逻辑属性名再按参数名分组，形如 `{\"属性名\": {\"参数名\": 值}}`。要填哪些参数看 `get_object_types` 返回的 `logic_properties[].parameters` 中 `value_from=input` 的项。给了的值原样使用， 只有缺的才由服务端生成；某属性的 input 参数全部给齐时不再调用大模型， 同一问题因此可复现。"
         },
         {
           "name": "additional_context",
@@ -892,6 +1024,11 @@
         {
           "name": "options",
           "type": "object",
+          "fields": [
+            "max_concurrency",
+            "max_repair_rounds",
+            "return_debug"
+          ],
           "required": false,
           "description": "高级选项。"
         }
@@ -899,7 +1036,10 @@
       "declares_context": true,
       "returns": [
         "datas",
-        "debug"
+        "debug",
+        "dynamic_params",
+        "dynamic_params_source",
+        "effective_permissions"
       ],
       "source": "logic-property.yaml"
     },
@@ -908,7 +1048,7 @@
       "method": "POST",
       "operation": "query_instance_subgraph",
       "summary": "按关系路径查询对象子图",
-      "description": "`relation_type_paths` 可以放多条路径，每条独立查询、独立返回一个子图， 顺序与请求一致。 **路径按实际走过的顺序写**： - `object_types` 按节点出现顺序排列；n 跳路径长度为 n+1。即使某个节点没有 过滤条件，也必须占位保留其 `id`，否则顺序错位。 - `relation_types` 按边出现顺序排列，长度为 n；第 i 条边连接 `object_types[i]` 与 `object_types[i+1]`，每条边只需给 `relation_type_id`。 - 路径可以逆着关系类定义走。正向还是反向由服务端对照关系类定义判断：相邻 节点依次为关系类的起点、终点即正向，依次为终点、起点即反向；两者都不是则 返回 400。 - `source_object_type_id` / `target_object_type_id` 可省略，表示**本次遍历** 从哪个节点走到哪个节点（即 `object_types[i].id` / `object_types[i+1].id`）， 不是关系类定义的起终点：反向遍历时两者与关系类定义相反。填写时必须与 相邻节点一致。 - `direction`（`forward` / `backward`）可省略。只有关系类的起点和终点是同一 个对象类（自引用）时，相邻节点区分不出方向，默认正向；要反向走须写 `backward`。 路径不合法时返回 400，`details` 为下游错误码加说明，指出第几条边（从 1 起）、哪个关系类、路径要求的起止节点与实际填写或关系类定义的起止节点，例如 `OntologyQuery.KnowledgeNetwork.InvalidParameter.TypePath: 第 2 条边 rel_order_user 与路径节点不一致：路径要求 user → order，当前填写 order → user。…`。 每次请求为每条路径独立读取一页起点，再沿该路径展开。翻页时设置对应路径的 `object_types[0].offset`（跳过的起点数）和 `object_types[0].limit`（起点上限）。 **取主键**：子图对象的主键在 `_instance_identity` 里，与 `query_object_instance` 同名同义。要把子图结果喂给 [action.yaml](action.yaml) 或 [logic-property.yaml](logic-property.yaml) 时， 从这里取键值对，不要自己拼。",
+      "description": "`relation_type_paths` 可以放多条路径，每条独立查询、独立返回一个子图， 顺序与请求一致。 **路径按实际走过的顺序写**： - `object_types` 按节点出现顺序排列；n 跳路径长度为 n+1。即使某个节点没有 过滤条件，也必须占位保留其 `id`，否则顺序错位。 - `relation_types` 按边出现顺序排列，长度为 n；第 i 条边连接 `object_types[i]` 与 `object_types[i+1]`，每条边只需给 `relation_type_id`。 - 路径可以逆着关系类定义走。正向还是反向由服务端对照关系类定义判断：相邻 节点依次为关系类的起点、终点即正向，依次为终点、起点即反向；两者都不是则 返回 400。 - `source_object_type_id` / `target_object_type_id` 可省略，表示**本次遍历** 从哪个节点走到哪个节点（即 `object_types[i].id` / `object_types[i+1].id`）， 不是关系类定义的起终点：反向遍历时两者与关系类定义相反。填写时必须与 相邻节点一致。 - `direction`（`forward` / `backward`）可省略。只有关系类的起点和终点是同一 个对象类（自引用）时，相邻节点区分不出方向，默认正向；要反向走须写 `backward`。 路径不合法时返回 400，`details` 为下游错误码加说明，指出第几条边（从 1 起）、哪个关系类、路径要求的起止节点与实际填写或关系类定义的起止节点，例如 `OntologyQuery.KnowledgeNetwork.InvalidParameter.TypePath: 第 2 条边 rel_order_user 与路径节点不一致：路径要求 user → order，当前填写 order → user。…`。 每次请求为每条路径独立读取一页起点，再沿该路径展开。翻页时设置对应路径的 `object_types[0].offset`（跳过的起点数）和 `object_types[0].limit`（起点上限）。 **取主键**：子图对象的主键在 `_instance_identity` 里，与 `query_object_instance` 同名同义。要把子图结果喂给 [logic-property.yaml](logic-property.yaml) 时， 从这里取键值对，不要自己拼。",
       "query": [
         {
           "name": "kn_id",
@@ -957,7 +1097,7 @@
       "method": "POST",
       "operation": "query_metric",
       "summary": "按指标口径取数",
-      "description": "按已建模指标自身的口径计算取数，是 OT-first 指标路径的第 3 步： `search_schema` / `get_kn_detail` 锁定对象类 → `get_object_types` 从 `related_metrics` 里选定 `metric_id` 和 `version` → 本接口计算。 对象指标只支持实例集合，统一走本接口；`logic-property-resolver` 只负责独立的 Cypher 逻辑属性。指标参数由调用方显式给出，不经大模型。 `version` 必填，必须使用已发布、不可变的版本；`query` 只包含定义允许的 运行时选择（过滤条件、分析维度、毫秒时间范围）。固定口径和统计 粒度由指标定义决定，不能通过本请求覆盖。`branch` 指定指标所在的知识网络 分支，省略时只读取 `main`，不会回退到其他分支。 响应保留对象指标 V1 的 `model`、`entries`、`status` 和 `warnings`。",
+      "description": "按已建模指标自身的口径计算取数，是 OT-first 指标路径的第 3 步： `search_schema` / `get_kn_detail` 锁定对象类 → `get_object_types` 从 `related_metrics` 里选定 `metric_id` 和 `version` → 本接口计算。 对象指标只支持实例集合，统一走本接口；`logic-property-resolver` 只负责独立的 Cypher 逻辑属性。指标参数由调用方显式给出，不经大模型。 `version` 必填，必须使用已发布、不可变的版本；`query` 只包含定义允许的 运行时选择（过滤条件、分析维度、毫秒时间范围）。固定口径和统计 粒度由指标定义决定，不能通过本请求覆盖。`branch` 指定指标所在的知识网络 分支，省略时只读取 `main`，不会回退到其他分支。 REST 请求顶层和 `query` 内未声明的业务字段会被忽略，`bkn_context` 遵循自身的校验规则。 已废弃的 `query.instance_identities` 和下钻 `parent_query` 中的同名字段也会被忽略， 取数范围按指标现有定义和受支持的过滤条件确定。 响应保留对象指标 V1 的 `model`、`entries`、`status` 和 `warnings`。",
       "query": [
         {
           "name": "response_format",
@@ -998,6 +1138,16 @@
         {
           "name": "query",
           "type": "object",
+          "fields": [
+            "bucket_selection",
+            "cursor",
+            "filter",
+            "group_by",
+            "having",
+            "order_by",
+            "page_size",
+            "time"
+          ],
           "required": false,
           "description": ""
         }
@@ -1019,7 +1169,7 @@
         "version",
         "warnings"
       ],
-      "source": "logic-property.yaml"
+      "source": "metric.yaml"
     },
     {
       "path": "/api/agent-retrieval/v1/kn/query_object_instance",
@@ -1061,6 +1211,15 @@
         {
           "name": "condition",
           "type": "object",
+          "fields": [
+            "field",
+            "limit_key",
+            "limit_value",
+            "operation",
+            "sub_conditions",
+            "value",
+            "value_from"
+          ],
           "required": false,
           "description": "过滤条件。逻辑算子（`and` / `or`）用 `sub_conditions` 组合子条件； 叶子条件用 `field` + `operation` + `value` + `value_from`。 **`value` 与 `value_from` 必须成对出现**，且 `value_from` 目前只支持 `const`。"
         },
@@ -1224,7 +1383,7 @@
           "name": "parameters",
           "type": "object",
           "required": false,
-          "description": "语句里 `$name` 的取值。只能是字符串、数字或布尔值——参数是值，不会变成 表名或列名，因此不能用来拼标签、关系类型或属性名。`null` 只能用于 `$name IS NULL` 判空（可选条件，不传也算 null），用在其他地方会被拒绝。用在 `IN $name` 右侧的参数须为数组，元素为同一类标量 （整数与小数都算数字），不能含 `null`，最多 500 个，如 `{\"keys\": [6, 7, 8]}`； 空数组不匹配任何行，与直接写 `IN []` 相同。与日期、日期时间属性比较时可使用 `2026-08-13`、`2026-08-13T09:30:00`、整数 Unix 毫秒时间戳及带 RFC 3339 时区偏移的日期时间。 日期谓词按服务时区的日历时间比较（默认 UTC）。带偏移时间和毫秒时间戳先换算到该时区， 无偏移值直接按该时区解释，仅日期的值取当天零点。日期值"
+          "description": "语句里 `$name` 的取值。只能是字符串、数字或布尔值——参数是值，不会变成 表名或列名，因此不能用来拼标签、关系类型或属性名。`null` 只能用于 `$name IS NULL` 判空（可选条件，不传也算 null），用在其他地方会被拒绝。用在 `IN $name` 右侧的参数须为数组，元素为同一类标量 （整数与小数都算数字），不能含 `null`，最多 500 个，如 `{\"keys\": [6, 7, 8]}`； 空数组不匹配任何行，与直接写 `IN []` 相同。与日期、日期时间属性比较时可使用 `2026-08-13`、`2026-08-13T09:30:00`、整数 Unix 毫秒时间戳及带 RFC 3339 时区偏移的日期时间。 日期谓词按服务时区的日历时间比较（默认 UTC）。带偏移时间和毫秒时间戳先换算到该时区， 无偏移值直接按该时区解释，仅日期的值取当天零点。日期值可在小数点后写 1 至 9 位小数秒，日期和时间之间可用空格分隔， 允许首尾空白。夏令时切换遵循 Go 标准库的解析结果。紧凑日期字符串 `20260813` 会被拒绝。SQL 数据源按自身精度转换。 一条查询里多个长列表合计过大时会返回 400，需拆成多次查询。"
         },
         {
           "name": "object_properties",
@@ -1398,6 +1557,7 @@
       ],
       "declares_context": false,
       "returns": [
+        "expansion",
         "message",
         "nodes",
         "object_types"
@@ -1408,8 +1568,9 @@
       "path": "/api/agent-retrieval/v1/kn/search_schema",
       "method": "POST",
       "operation": "search_schema",
+      "note": "专业版及以上还召回行动类和指标类：`search_scope` 接受 `include_action_types`、`include_metric_types`，返回带 `action_types`、`metric_types`。",
       "summary": "探索知识网络 Schema",
-      "description": "统一的 Schema 探索入口。适用于还不确定该继续调用哪个 `query_*` / `find_*` / `get_*` 接口时，先探索相关概念。 **`include_columns`**：`data_properties[].name` 是逻辑名， 物理列名在 `mapped_field` 里，二者可以不同（同一份资源可被多个对象类以不同 逻辑名映射）。置 `include_columns=true` 可拿到物理列名。",
+      "description": "统一的 Schema 探索入口。适用于还不确定该继续调用哪个 `query_*` / `find_*` / `get_*` 接口时，先探索相关概念。 **`include_columns`**：`data_properties[].name` 是逻辑名， 物理列名在 `mapped_field` 里，二者可以不同（同一份资源可被多个对象类以不同 逻辑名映射）。置 `include_columns=true` 可拿到物理列名。 **`unit`**：非精简模式下，`data_properties[].unit` 来自属性本身，或来自它引用的值类型 （引用了值类型的属性不能自己声明单位，单位只写在值类型里）；枚举与非枚举值类型都适用。 精简模式不输出；读取值类型失败时不输出，属性保留 `value_type`。 **`field_scope`**：宽对象类（默认指数据属性超过 20 个）在 `field_scope=relevant` 时只返回与问题 相关的属性和主键，省略的属性名在 `omitted_data_properties`，原有数量在 `data_properties_total`； 不传时为 `all`，返回全部属性。 **`filterable`**：`data_properties[].filterable` 只在为 `false` 时出现，表示绑定资源能返回该属性、 但拒绝按它过滤（JSON 字段默认如此）。这时按类型推断的比较算子都不能用，查询条件和 Cypher 的 WHERE 里都不要写它，取回值后再比对。精简模式同样输出；取自 bkn-backend 对象类详情，读不到时不输出。",
       "query": [
         {
           "name": "response_format",
@@ -1438,8 +1599,15 @@
         {
           "name": "search_scope",
           "type": "object",
+          "fields": [
+            "concept_groups",
+            "include_object_types",
+            "include_relation_types",
+            "include_action_types",
+            "include_metric_types"
+          ],
           "required": false,
-          "description": "Schema 探索范围。不传时四类概念全开。四个开关不能同时为 `false`，否则返回 400。 `search_scope` 只约束**响应输出**，不阻断系统内部用相关线索辅助召回。"
+          "description": "Schema 探索范围。不传时对象类与关系类全开。两个开关不能同时为 `false`，否则返回 400。 `search_scope` 只约束**响应输出**，不阻断系统内部用相关线索辅助召回。"
         },
         {
           "name": "max_concepts",
@@ -1476,11 +1644,22 @@
           "type": "string",
           "required": false,
           "description": "按显示名或编码检索枚举项，多个词用空格隔开，任一词命中即返回。用于没有展开的枚举： 超过展开上限（默认 50 项）的大字典，以及精简模式下的所有枚举。不传时这些枚举只给 `value_type` 与 `enum_count`。命中超过展开上限时只列前面一部分，另给 `enum_match_count` 表示命中总数。"
+        },
+        {
+          "name": "field_scope",
+          "type": "string",
+          "required": false,
+          "description": "对象类数据属性的返回范围。`all`（REST 默认）返回全部数据属性。`relevant`（MCP 默认）只对数据属性超过 20 个的对象类收窄：按语义取与 `query` 最相关的至多 12 个， 加上主键；其余属性名列在 `omitted_data_properties`，`data_properties_total` 给出原有数量，`sample_data` 与 `effective_permissions` 也只保留留下的属性。 要看被省略的属性，调 `get_object_types` 并传 `fields`。 收窄依赖概念索引里的字段记录。启用默认小模型时按向量取最接近的属性，总会选出 若干个，`query` 与该对象类关系不大时也一样；没有字段记录、检索出错或超时、 或者一个属性都没检索到时，该对象类照常返回全部属性。没有默认小模型时只能按字面 匹配，问题里没写出的属性大多匹配不到，因此只收窄数据属性超过 100 个的对象类。 20、12、100 都是部署配置的默认值。",
+          "enum": [
+            "all",
+            "relevant"
+          ]
         }
       ],
       "declares_context": true,
       "returns": [
         "action_types",
+        "expansion",
         "message",
         "metric_types",
         "nodes",

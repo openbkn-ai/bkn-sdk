@@ -57,7 +57,26 @@ describe("quality Eval management", () => {
     const client = createClient({ baseUrl: "https://example.test", token: "test-bearer" });
     expect(client.evals.forNetwork).toBeTypeOf("function");
     expect(client.trace.evalSetBuild).toBeTypeOf("function");
-    expect(Object.keys(EVAL_OPERATIONS)).toHaveLength(52);
+    expect(Object.keys(EVAL_OPERATIONS)).toHaveLength(53);
+  });
+  it("creates a guarded Run with one execution checksum for each case", async () => {
+    const fetch = mockResponse({ id: "run-1" }, 202);
+    const body = {
+      scope: {
+        kind: "cases" as const,
+        case_ids: ["case-1"],
+        expected_execution_sha256: ["c".repeat(64)],
+      },
+      target: { branch: "main" },
+      idempotency_key: "guarded-run-1",
+    };
+    await evals(ctx).forNetwork("supply").request("createEvalRunWithFrozenExecution", { body });
+    const [url, init] = captured(fetch);
+    expect(url.pathname).toBe(
+      "/api/bkn-backend/v1/knowledge-networks/supply/evals/runs/multi/guarded",
+    );
+    expect(init.method).toBe("POST");
+    expect(JSON.parse(init.body)).toEqual(body);
   });
   it("encodes identifiers and query strings while preserving integer observations", async () => {
     const fetch = vi.fn().mockResolvedValue(

@@ -328,7 +328,7 @@ info.edition, info.licensed, info.capabilities  # GET /api/safe/v1/capabilities
 
 ### 能力路由的命名函数
 
-context-loader 那一圈 —— `/api/agent-retrieval/v1/kn/` 下的 22 条路由 —— 也是生成的，源头是 foundry 自己的 OpenAPI：
+context-loader 那一圈 —— `/api/agent-retrieval/v1/kn/` 下的 23 条路由 —— 也是生成的，源头是平台自己的 OpenAPI：
 
 ```python
 from bkn_osdk import kn
@@ -343,7 +343,7 @@ kn.query_object_instance(KN_ID, "order", limit=10, response_format="json")
 
 包装知道三件裸调用不知道的事：**哪些参数走 query 而不是 body**（`query_object_instance` 和两条 subgraph 路由都是拆开的，把 `kn_id` 塞进 body 会得到 `Public.NotFound`「对象不存在」，看着像对象类不存在）；哪些参数必填；以及这一面每条路由都要 turn，所以 `bkn_context` 由运行时挂上、不出现在签名里。`kn_id` 是每个函数的第一个参数 —— 即使路由自己不发它，turn 也属于某个知识网络。
 
-契约冻在 `contracts/kn-rest.json`，由 `scripts/capture_kn_contract.py` 重新抓取；`bkn_osdk/kn.py` 提交进仓库，重新生成会改动它的话测试就红。没有 REST 孪生的工具、以及路由接受但没公布的参数，仍然走 `call_tool`。
+契约冻在 `contracts/kn-rest.json`，由 `scripts/capture_kn_contract.py` 重新抓取，要同时给出 foundry 和企业版仓库的两个接口文档目录；加 `--check` 只检查是否过期。`bkn_osdk/kn.py` 提交进仓库，重新生成会改动它的话测试就红。没有 REST 孪生的工具、以及路由接受但没公布的参数，仍然走 `call_tool`。
 
 生成的 `kn.query_object_instance(...)` 默认读取单页。首屏和续页都要传 `paging_mode="cursor"` 才会翻页。续页原样带回上一页响应的 `cursor`，保留原查询参数及起始 offset。此前省略模式的分页应从首屏重新开始。
 
@@ -369,7 +369,7 @@ delivery = project.delivery()
 ```
 
 项目读取入口还支持来源变更、构建历史、交付轮次、任务进度和问题、语义理解、
-概念表、助手方案和会话。
+概念表、抽取出的记录和链接、助手方案和会话。
 项目配置、构建和发布等写操作使用 TypeScript SDK 或显式 HTTP 请求。
 
 ### 更高版本的功能

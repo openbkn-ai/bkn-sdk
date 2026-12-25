@@ -97,6 +97,14 @@ export interface EvalOperationBodies {
     scope: EvalRunScope;
     target: { branch?: string; data_baseline_id?: string };
   };
+  /** Creates the Run only while every case still has its expected execution checksum. */
+  createEvalRunWithFrozenExecution: {
+    authorization?: { state: string; code: string };
+    idempotency_key: string;
+    /** One SHA-256 for each case, in the order of case_ids. */
+    scope: Extract<EvalRunScope, { kind: "cases" }> & { expected_execution_sha256: string[] };
+    target: { branch?: string; data_baseline_id?: string };
+  };
   createEvalRunPlan: {
     enabled?: boolean;
     name: string;

@@ -113,6 +113,11 @@ export function contextCommand(): Command {
     )
     .option("--no-schema-brief", "full schema: adds property comments, primary keys and tags")
     .option("--include-columns", "add each data property's physical column name (mapped_field)")
+    .option(
+      "--field-scope <scope>",
+      "properties of wide object types: relevant (server default; the rest by name in `omitted_data_properties`) | all",
+      oneOf("--field-scope", ["relevant", "all"] as const),
+    )
     .option("--rerank", "re-rank relation types (the server default)")
     .option("--no-rerank", "skip relation-type re-ranking")
     .option("--rerank-model <name>", "override the deploy's rerank model (operators only)")
@@ -130,6 +135,7 @@ export function contextCommand(): Command {
         enableRerank: opts.rerank,
         rerankModel: opts.rerankModel,
         includeColumns: opts.includeColumns,
+        fieldScope: opts.fieldScope,
       });
       printJson(data, outputOptions(cmd));
     });

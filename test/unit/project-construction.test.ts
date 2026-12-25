@@ -281,3 +281,71 @@ it("exposes Workshop analyses using the published revision and copy contract", a
   expect(new Headers(calls[4]?.[1].headers).get("idempotency-key")).toBe("copy-1");
   expect(calls[5]?.[1].body).toBe('{"managed_by":""}');
 });
+
+it("previews, inspects and undoes a reading of concept rows", async () => {
+  const calls = stub(
+    json('{"files":[]}'),
+    json('{"object_id":"order","added":1,"changed":0,"removed":0,"records":[]}'),
+    json('{"id":"project-1"}', 202),
+    json('{"id":"workflow-1"}', 202),
+  );
+  const reextract = { concepts: ["order"], full_text: true };
+  await expect(item.previewConceptReread(reextract)).resolves.toEqual({ files: [] });
+  await item.getRecordChanges("order/a");
+  await item.undoConceptReread({ round: 2, revision: draft.draft_revision, types: ["order"] });
+  await item.startWorkflow({ ...draft, reextract });
+
+  const base = `${path}/projects/project-1`;
+  expect(calls.map(([url, init]) => [url.pathname, init.method])).toEqual([
+    [`${base}/concept-rereads/preview`, "POST"],
+    [`${base}/concept-rereads/order%2Fa`, "GET"],
+    [`${base}/concept-rereads/undo`, "POST"],
+    [`${base}/workflow`, "POST"],
+  ]);
+  expect(calls[0]?.[1].body).toBe('{"concepts":["order"],"full_text":true}');
+  expect(calls[2]?.[1].body).toBe('{"round":2,"revision":9007199254740993,"types":["order"]}');
+  expect(calls[3]?.[1].body).toContain('"reextract":{"concepts":["order"],"full_text":true}');
+});
+
+it("lists and edits extracted records and links with their own revision", async () => {
+  const revision = 9007199254740993n;
+  const calls = stub(
+    json('{"records":[],"revision":9007199254740993}'),
+    json('{"revision":9007199254740994}'),
+    json('{"revision":9007199254740995}'),
+    json('{"links":[],"revision":0}'),
+    json('{"detail":{"edit":0,"reason":"link_taken"}}', 422),
+  );
+  const page = await item.listRecords("order", { q: "A&B", edited: false, offset: 0, limit: 200 });
+  expect(page.revision).toBe(revision);
+  await item.editRecords("order", {
+    revision: page.revision,
+    edits: [{ id: "r1", action: "edit", values: { name: "", city: null } }],
+  });
+  await item.editRecordProperty("order", { revision, action: "add", label: "City" });
+  await item.listLinks("order_customer");
+  await expect(
+    item.editLinks("order_customer", {
+      revision: 0,
+      edits: [{ action: "add", source: "r1", target: "c1" }],
+    }),
+  ).rejects.toMatchObject({ status: 422 });
+
+  const base = `${path}/projects/project-1`;
+  expect(calls.map(([url, init]) => [url.pathname, init.method])).toEqual([
+    [`${base}/records/order`, "GET"],
+    [`${base}/records/order`, "POST"],
+    [`${base}/records/order/properties`, "POST"],
+    [`${base}/links/order_customer`, "GET"],
+    [`${base}/links/order_customer`, "POST"],
+  ]);
+  expect(Object.fromEntries(calls[0]?.[0].searchParams ?? [])).toEqual({
+    q: "A&B",
+    edited: "false",
+    offset: "0",
+    limit: "200",
+  });
+  expect(calls[1]?.[1].body).toBe(
+    '{"revision":9007199254740993,"edits":[{"id":"r1","action":"edit","values":{"name":"","city":null}}]}',
+  );
+});

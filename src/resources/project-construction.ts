@@ -132,6 +132,8 @@ export interface ConstructionScopedWorkflowInput extends DraftRef {
 export interface ConstructionWorkflowInput extends ConstructionScopedWorkflowInput {
   file_extraction?: "concepts" | "instances";
   draft_update?: boolean;
+  /** Read chosen rows of the concept table again. previewConceptReread shows what that reads. */
+  reextract?: ConstructionConceptReread;
   drop_objects?: string[];
   concept_notes?: string;
   full_concept_extraction?: boolean;
@@ -207,6 +209,143 @@ export interface ConstructionConceptCorrection {
   definition?: string;
   relation?: ProjectData;
   evidence?: ProjectData[];
+}
+
+/** Rows of the concept table to read again. */
+export interface ConstructionConceptReread {
+  /** Keys of concepts and relations, at most 200. */
+  concepts?: string[];
+  instruction?: string;
+  /** Read every page, not only those that mention the chosen classes. */
+  full_text?: boolean;
+}
+
+export interface ConstructionConceptRereadPreview {
+  files: (ConstructionFileRef & {
+    name: string;
+    objects?: string[];
+    relations?: string[];
+    parts: number;
+    total: number;
+    paged?: boolean;
+  })[];
+}
+
+export interface ConstructionRecordChanges {
+  object_id: string;
+  name?: string;
+  added: number;
+  changed: number;
+  removed: number;
+  /** The previous records can be put back with undoConceptReread. */
+  undo?: boolean;
+  truncated?: boolean;
+  records: {
+    state: "added" | "changed" | "removed";
+    name: string;
+    fields?: { label: string; before?: string; after?: string }[];
+    quote?: string;
+    page?: number;
+    file?: string;
+  }[];
+}
+
+export interface ConstructionRecordQuery {
+  offset?: number;
+  /** At most 200. The server returns 50 when it is 0 or absent. */
+  limit?: number;
+  q?: string;
+  /** List only what users edited, added or deleted. */
+  edited?: boolean;
+}
+
+export type ConstructionRecordPropertyType = "string" | "integer" | "decimal" | "date" | "boolean";
+
+export interface ConstructionRecordProperty {
+  name: string;
+  label: string;
+  type: ConstructionRecordPropertyType;
+  key?: boolean;
+  fixed?: boolean;
+  added?: boolean;
+  extracted_label?: string;
+  extracted_type?: ConstructionRecordPropertyType;
+  lost?: number;
+}
+
+export interface ConstructionRecord {
+  id: string;
+  /** Absent for a record as extracted. */
+  state?: "edited" | "added" | "deleted" | "missing";
+  values: Record<string, string>;
+  edited?: Record<string, { extracted: string; now?: string }>;
+  quotes?: Record<string, { text: string; page?: number }>;
+  file?: string;
+  updated_at?: Integer;
+}
+
+export interface ConstructionRecordPage {
+  object_id: string;
+  name: string;
+  properties: ConstructionRecordProperty[];
+  deleted_properties?: ConstructionRecordProperty[];
+  records: ConstructionRecord[];
+  total: number;
+  count: number;
+  edited: number;
+  /** Pass this revision with the next edit of these records or their properties. */
+  revision: Integer;
+}
+
+export interface ConstructionRecordEdit {
+  /** ID of the record. Omit it for an added one. */
+  id?: string;
+  action: "edit" | "add" | "delete" | "undo";
+  /** An empty string clears a value, and null takes the extracted one again. */
+  values?: Record<string, string | null>;
+}
+
+export interface ConstructionPropertyEdit {
+  revision: Integer;
+  action: "edit" | "add" | "delete" | "undo";
+  /** Name of the property. Omit it for an added one. */
+  name?: string;
+  label?: string;
+  type?: ConstructionRecordPropertyType;
+}
+
+export interface ConstructionLink {
+  id: string;
+  /** Absent for a link as extracted. */
+  state?: "added" | "deleted" | "missing";
+  source: { id: string; name: string };
+  target: { id: string; name: string };
+  quotes?: { text: string; page?: number; file?: string }[];
+  updated_at?: Integer;
+}
+
+export interface ConstructionLinkPage {
+  relation_id: string;
+  name: string;
+  source: { object_id: string; name: string };
+  target: { object_id: string; name: string };
+  addable: boolean;
+  links: ConstructionLink[];
+  total: number;
+  count: number;
+  edited: number;
+  missing?: number;
+  /** Pass this revision with the next edit of these links. */
+  revision: Integer;
+}
+
+export interface ConstructionLinkEdit {
+  /** ID of the link. Omit it for an added one. */
+  id?: string;
+  action: "add" | "delete" | "undo";
+  /** Record IDs at the two ends, for an added link. */
+  source?: string;
+  target?: string;
 }
 
 export interface ConstructionModel extends ProjectData {
@@ -593,6 +732,32 @@ export function projectConstruction(ctx: RequestContext) {
             method: "DELETE",
             query: { revision: projectSegment(revision) },
           }),
+        /** Show what reading rows of the concept table again reads. It starts nothing. */
+        previewConceptReread: (body: ConstructionConceptReread = {}) =>
+          write<ConstructionConceptRereadPreview>("/concept-rereads/preview", body),
+        /** List what the last reading of an object type or a relation changed. */
+        getRecordChanges: (typeId: string) =>
+          read<ConstructionRecordChanges>(`/concept-rereads/${projectSegment(typeId)}`),
+        /** Put back the records that a reading replaced. Changes the draft only. */
+        undoConceptReread: (body: RevisionRef & { types: string[] }) =>
+          write<ConstructionProject>("/concept-rereads/undo", body),
+        listRecords: (objectId: string, query: ConstructionRecordQuery = {}) =>
+          read<ConstructionRecordPage>(`/records/${projectSegment(objectId)}`, { ...query }),
+        /** Save all edits or none. Fails with 409 when the records changed since the revision. */
+        editRecords: (
+          objectId: string,
+          body: { revision: Integer; edits?: ConstructionRecordEdit[] },
+        ) => write<{ revision: Integer }>(`/records/${projectSegment(objectId)}`, body),
+        /** Edit, add, delete or restore one property of an object type's records. */
+        editRecordProperty: (objectId: string, body: ConstructionPropertyEdit) =>
+          write<{ revision: Integer }>(`/records/${projectSegment(objectId)}/properties`, body),
+        listLinks: (relationId: string, query: ConstructionRecordQuery = {}) =>
+          read<ConstructionLinkPage>(`/links/${projectSegment(relationId)}`, { ...query }),
+        /** Save all edits or none. Fails with 409 when the links changed since the revision. */
+        editLinks: (
+          relationId: string,
+          body: { revision: Integer; edits: ConstructionLinkEdit[] },
+        ) => write<{ revision: Integer }>(`/links/${projectSegment(relationId)}`, body),
         buildFileModel: (body: ConstructionFileRef & RevisionRef) =>
           write<ConstructionProject>("/file-model", body, { timeoutMs: fileTimeout }),
         buildFileInstances: (

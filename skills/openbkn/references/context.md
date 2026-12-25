@@ -243,6 +243,7 @@ Flag mapping → MCP `search_schema`:
 | `--max n` | `max_concepts` |
 | `--schema-brief` / `--no-schema-brief` | `schema_brief` (MCP tool default `true`; REST default `false`; sent only when you pass a flag) |
 | `--include-columns` | `include_columns` (physical column names, i.e. `mapped_field`) |
+| `--field-scope relevant\|all` | `field_scope`. Server default `relevant`: a wide object type (more than 20 data properties by default) gives the ones the query is about in full and names the rest in `omitted_data_properties`; `all` gives every property in full |
 | `--rerank` / `--no-rerank` | `enable_rerank` |
 | `--rerank-model <name>` | `rerank_model` (operators only) |
 
