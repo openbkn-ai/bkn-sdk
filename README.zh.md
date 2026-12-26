@@ -317,6 +317,26 @@ BKN SDK 是 OpenBKN 项目的一部分，采用 **Apache License, Version 2.0**�
 资格和验证提示，再提交版本说明。发布结果待定时，先查看交付状态，再调用
 `retryPublication` 重试已记录的请求。
 
+文件构建可用 `openbkn project create <name>` 新建项目，通过
+`openbkn project configure <project-id> --body-file config.json` 提交完整配置。
+配置会替换原有来源和需求。文件列表放在 `config.files` 中，每项包含名称、
+知识库 ID、文件 ID 和内容版本。用 `openbkn project get <project-id> --json`
+读取当前轮次、草稿修订和文件列表。构建选择文件示例如下。
+
+```json
+{"round":1,"draft_revision":0,"file_refs":[{"base_id":5,"file_id":12,"content_version_id":"37"}]}
+```
+
+`openbkn project build <project-id> --body-file selection.json` 只构建选中的文件版本。
+只抽取概念时使用 `extract`。通过 `progress`、`tasks`、`issues` 查询进度和问题，
+再用 `draft`、`records`、`links` 核对草稿。按最新轮次和修订执行 `validate`，
+用 `delivery` 查看结果。完整命令见 `openbkn project --help`。
+
+在支持原文读取的服务上，使用 `openbkn project file-text <project-id> --body-file file.json`
+读取一份固定版本的文件，可用 `block_ids` 指定原文段落。继续读取时沿用相同范围，
+将返回的 `next_offset` 作为 `offset`。文件处理中用 `workflow` 返回的执行 ID
+调用 `stop`，重试时用 `tasks` 返回的任务 ID 调用 `retry`。
+
 `bkn.project.modelExtractions(projectId)` 已标记为旧版方法，适用于 v0.2.x 服务。
 新版项目接入使用 `extractFileConcepts`、`buildFileModel` 和 `buildFileInstances`，
 并传入文件的固定内容版本。概念抽取返回已受理的构建流程，完成后读取概念和任务状态。
