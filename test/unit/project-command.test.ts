@@ -113,6 +113,53 @@ it("keeps both requested validation dimensions and the exact draft revision", as
   );
 });
 
+it.each(["task-items", "records", "links"])(
+  "sends an explicit zero offset for %s",
+  async (action) => {
+    vi.spyOn(process.stdout, "write").mockImplementation(() => true);
+    const send = vi.fn(async (_url: URL) => new Response("{}"));
+    vi.stubGlobal("fetch", send);
+    await new Command()
+      .exitOverride()
+      .addCommand(projectCommand())
+      .parseAsync(["project", action, "p", "id", "--offset", "0"], { from: "user" });
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(new URL(send.mock.calls[0]![0]).searchParams.get("offset")).toBe("0");
+  },
+);
+
+it.each(["-1", "1.5", "1e2", "9007199254740992"])(
+  "rejects invalid offset %s before requesting records",
+  async (offset) => {
+    const send = vi.fn();
+    vi.stubGlobal("fetch", send);
+    await expect(
+      new Command()
+        .exitOverride()
+        .addCommand(projectCommand())
+        .parseAsync(["project", "records", "p", "id", "--offset", offset], { from: "user" }),
+    ).rejects.toThrow("--offset");
+    expect(send).not.toHaveBeenCalled();
+  },
+);
+
+it("submits only the selected revisions for concept extraction", async () => {
+  vi.spyOn(process.stdout, "write").mockImplementation(() => true);
+  const send = vi.fn(
+    async (_url: URL, init: RequestInit) =>
+      new Response(init.method === "GET" ? source : '{"id":"job"}'),
+  );
+  vi.stubGlobal("fetch", send);
+  await run("extract", body(file));
+  expect(send).toHaveBeenCalledTimes(2);
+  expect(String(send.mock.calls[1]?.[0])).toBe(
+    "https://example.test/api/bkn-project/v1/construction/projects/p/workflow",
+  );
+  expect(send.mock.calls[1]?.[1].body).toBe(
+    `{"round":1,"draft_revision":0,"file_refs":[${file}],"file_extraction":"concepts"}`,
+  );
+});
+
 it("refuses empty, duplicate or stale selections without submitting a task", async () => {
   const send = vi.fn(async () => new Response(source));
   vi.stubGlobal("fetch", send);

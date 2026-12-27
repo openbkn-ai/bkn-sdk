@@ -8,7 +8,14 @@ import type { ConstructionFileRef } from "../resources/project-construction.js";
 import { isDryRun } from "../utils/dry-run.js";
 import { InputError } from "../utils/errors.js";
 import { printJson } from "../utils/output.js";
-import { clientFrom, oneOf, outputOptions, positiveInt, readBody } from "./_shared.js";
+import {
+  clientFrom,
+  nonNegativeInt,
+  oneOf,
+  outputOptions,
+  positiveInt,
+  readBody,
+} from "./_shared.js";
 
 const id = z.union([z.number().int().positive(), z.bigint().positive()]);
 const fileRef = z.object({
@@ -265,7 +272,7 @@ export function projectCommand(): Command {
   cmd
     .command("task-items <project-id> <project-task-id>")
     .description("Read execution stages, model usage and errors for a task")
-    .option("--offset <n>", "skip items", positiveInt("--offset"))
+    .option("--offset <n>", "skip items", nonNegativeInt("--offset"))
     .option("--limit <n>", "page size", positiveInt("--limit"))
     .action(async (id: string, taskId: string, opts, c: Command) => {
       printJson(
@@ -304,7 +311,7 @@ export function projectCommand(): Command {
     .command("records <project-id> <project-object-id>")
     .description("Read draft records and their source quotes")
     .option("--limit <n>", "page size, up to 200", positiveInt("--limit", 200))
-    .option("--offset <n>", "skip records", positiveInt("--offset"))
+    .option("--offset <n>", "skip records", nonNegativeInt("--offset"))
     .action(async (id: string, objectId: string, opts, c: Command) => {
       printJson(
         await clientFrom(c).project.forProject(id).listRecords(objectId, opts),
@@ -315,7 +322,7 @@ export function projectCommand(): Command {
     .command("links <project-id> <project-relation-id>")
     .description("Read draft links and the records they connect")
     .option("--limit <n>", "page size, up to 200", positiveInt("--limit", 200))
-    .option("--offset <n>", "skip links", positiveInt("--offset"))
+    .option("--offset <n>", "skip links", nonNegativeInt("--offset"))
     .action(async (id: string, relationId: string, opts, c: Command) => {
       printJson(
         await clientFrom(c).project.forProject(id).listLinks(relationId, opts),
