@@ -46,6 +46,10 @@ Update this table as each signal changes (e.g. live-parity count as commands are
   validation and publication separation, explicit retry, and assistant history. The Python
   OSDK tests cover authenticated reads and exact large identifiers.
 
+- Project CLI tests check pinned file selection, exact large identifiers, stale and duplicate
+  input rejection, model budgets, workflow stops and validation dimensions. SDK wire tests
+  confirm the original text query preserves the file version, block IDs and character offset.
+
 - Python OSDK generator tests check that the installed runtime satisfies the emitted default version range and can import the generated package.
 
 - `python/tests/test_query.py` verifies that `count()` returns a confirmed zero and raises `BknError` when the query omits its total.

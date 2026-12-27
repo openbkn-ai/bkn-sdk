@@ -55,6 +55,24 @@ it("lists, creates and configures a project using the construction resource", as
   expect(calls[2]?.[1].body).toBe('{"goal":"Review sales","config":{"tables":[],"files":[]}}');
 });
 
+it("reads scoped original blocks with a precise file identity and Unicode offset", async () => {
+  const calls = stub(json('{"entries":[],"next_offset":73}'));
+  const file = { base_id: 5n, file_id: 9007199254740993n, content_version_id: "37" };
+  await expect(
+    item.getFileText(file, { block_ids: ["p1b1", "p1b2"], offset: 0, limit: 72 }),
+  ).resolves.toEqual({ entries: [], next_offset: 73 });
+  const url = calls[0]![0];
+  expect(url.pathname).toBe(`${path}/projects/project-1/file-text`);
+  expect(Object.fromEntries(url.searchParams)).toEqual({
+    base_id: "5",
+    file_id: "9007199254740993",
+    content_version_id: "37",
+    block_ids: "p1b1,p1b2",
+    offset: "0",
+    limit: "72",
+  });
+});
+
 it("uses the correct revision field for workflow and pinned file construction", async () => {
   const calls = stub(
     json('{"id":"workflow-1","status":"running"}', 202),

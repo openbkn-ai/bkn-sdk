@@ -22,6 +22,7 @@ import {
   clientFrom,
   csv,
   cypherParams,
+  nonNegativeInt,
   oneOf,
   outputOptions,
   positiveInt,
@@ -84,15 +85,6 @@ function knListLimit(v: string): number {
   }
   return n;
 }
-
-/** A non-negative integer flag (an offset). */
-const nonNegativeInt = (flag: string) => (v: string) => {
-  const n = /^\d+$/.test(v) ? Number(v) : Number.NaN;
-  if (!Number.isSafeInteger(n)) {
-    throw new InputError(`${flag} must be a non-negative integer (got '${v}')`);
-  }
-  return n;
-};
 
 /** `--keyword` of `action-log list`: the backend refuses more than 128 characters. */
 function actionLogKeyword(v: string): string {

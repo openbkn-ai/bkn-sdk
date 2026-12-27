@@ -51,9 +51,51 @@ export interface ConstructionFileRef {
   content_version_id: string;
 }
 
+export interface ConstructionFileText extends ConstructionFileRef {
+  entries: { block_id: string; page_no: number; start: number; end: number; text: string }[];
+  next_offset?: number;
+  missing_blocks?: string[];
+}
+
 type FilePurpose = "guidance" | "fact" | "acceptance" | "api_document";
 
+export interface ConstructionFileRecordTemplate {
+  id: string;
+  name: string;
+  file_ids?: Integer[];
+  definition: {
+    objects: {
+      name: string;
+      key?: string;
+      identity?: string[];
+      fields: {
+        id: string;
+        label: string;
+        type: ConstructionRecordPropertyType;
+        required?: boolean;
+      }[];
+      rules: { pattern: string; file_pattern?: string; rows: Record<string, string>[] }[];
+    }[];
+    relations?: {
+      source: string;
+      target: string;
+      pattern: string;
+      source_value: string;
+      target_value: string;
+    }[];
+  };
+}
+
+export interface ConstructionFileRecordPreview {
+  scanned_chunks: number;
+  sample_only: boolean;
+  objects?: { name: string; count: number; rows: ProjectData[] }[] | null;
+}
+
 export interface ConstructionConfiguration {
+  file_record_templates?: ConstructionFileRecordTemplate[];
+  require_acceptance_before_publish?: boolean;
+  language?: "zh-CN" | "en-US";
   resource_name?: string;
   instructions?: string;
   sample_ratio?: number;
@@ -279,7 +321,16 @@ export interface ConstructionRecord {
   state?: "edited" | "added" | "deleted" | "missing";
   values: Record<string, string>;
   edited?: Record<string, { extracted: string; now?: string }>;
-  quotes?: Record<string, { text: string; page?: number }>;
+  source_chunk_id?: string;
+  excerpts?: Record<string, { source?: string; chunk_id?: string; quote: string }[]>;
+  quotes?: Record<
+    string,
+    {
+      text: string;
+      page?: number;
+      chunk_id?: string;
+    }
+  >;
   file?: string;
   updated_at?: Integer;
 }
@@ -320,7 +371,7 @@ export interface ConstructionLink {
   state?: "added" | "deleted" | "missing";
   source: { id: string; name: string };
   target: { id: string; name: string };
-  quotes?: { text: string; page?: number; file?: string }[];
+  quotes?: { text: string; page?: number; file?: string; chunk_id?: string }[];
   updated_at?: Integer;
 }
 
@@ -523,6 +574,7 @@ export function projectConstruction(ctx: RequestContext) {
         /** Build exactly the selected sources. Empty or omitted arrays select none of that kind. */
         startScopedWorkflow: (body: ConstructionScopedWorkflowInput) =>
           write<ConstructionWorkflow>("/workflow/scoped", body),
+        /** Use the current execution ID, which can change on recovery. Completed files are preserved. */
         stopWorkflow: (workflowId: string) =>
           write<ConstructionWorkflow>("/workflow/stop", { workflow_id: workflowId }),
         listTasks: (query: ConstructionTaskListQuery = {}) =>
@@ -685,10 +737,27 @@ export function projectConstruction(ctx: RequestContext) {
           target_purpose: "fact" | "guidance";
           updated_at: Integer;
         }) => write("/file-purposes", body, { timeoutMs: 70_000 }),
-        previewFileRecordTemplate: (body: { template: ProjectData; file?: ConstructionFileRef }) =>
-          write("/file-record-template-preview", body, { timeoutMs: fileTimeout }),
+        previewFileRecordTemplate: (body: {
+          template: ConstructionFileRecordTemplate | ProjectData;
+          file?: ConstructionFileRef;
+        }) =>
+          write<ConstructionFileRecordPreview>("/file-record-template-preview", body, {
+            timeoutMs: fileTimeout,
+          }),
         listFileConcepts: () => read<ProjectData[] | null>("/file-concepts"),
         getFileVersionChanges: () => read("/file-version-changes"),
+        getFileText: (
+          file: ConstructionFileRef,
+          options: { block_ids?: string[]; offset?: number; limit?: number } = {},
+        ) =>
+          read<ConstructionFileText>("/file-text", {
+            base_id: projectSegment(file.base_id),
+            file_id: projectSegment(file.file_id),
+            content_version_id: file.content_version_id,
+            block_ids: options.block_ids?.join(","),
+            offset: options.offset,
+            limit: options.limit,
+          }),
         getFileConcepts: (file: ConstructionFileRef) =>
           read(
             `/file-concepts/${projectSegment(file.base_id)}/${projectSegment(file.file_id)}/${projectSegment(file.content_version_id)}`,

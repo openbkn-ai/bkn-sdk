@@ -37,6 +37,11 @@ interface DescribedArgument {
  * 223 argument descriptions.
  */
 const ID_SOURCES: Record<string, string> = {
+  "project-id": "openbkn project list",
+  "project-task-id": "openbkn project tasks <project-id>",
+  "workflow-id": "openbkn project workflow <project-id>",
+  "project-object-id": "openbkn project draft <project-id>",
+  "project-relation-id": "openbkn project draft <project-id>",
   "kn-id": "openbkn bkn list",
   "run-id": "openbkn eval list-runs <kn-id>",
   "catalog-id": "openbkn vega catalog list",
@@ -105,6 +110,7 @@ const GROUP_ID_SOURCES: Array<[RegExp, string]> = [
   [/^tool\b/, "openbkn tool list --toolbox <box-id>"],
   [/^appkey\b/, "openbkn appkey list"],
   [/^notification\b/, "openbkn notification list"],
+  [/^project\b/, "openbkn project list"],
   [/^admin org\b/, "openbkn admin org list"],
   [/^auth\b/, "openbkn auth list"],
   [/^admin user\b/, "openbkn admin user list"],

@@ -21,6 +21,7 @@ import { mcpCommand } from "./commands/mcp.js";
 import { modelCommand } from "./commands/model.js";
 import { notificationCommand } from "./commands/notification.js";
 import { platformCommand } from "./commands/platform.js";
+import { projectCommand } from "./commands/project.js";
 import { resourceCommand } from "./commands/resource.js";
 import { skillCommand } from "./commands/skill.js";
 import {
@@ -77,6 +78,7 @@ export function buildProgram(): Command {
   program.addCommand(appkeyCommand());
   program.addCommand(notificationCommand());
   program.addCommand(bknCommand());
+  program.addCommand(projectCommand());
   program.addCommand(evalCommand());
   program.addCommand(vegaCommand());
   program.addCommand(resourceCommand());

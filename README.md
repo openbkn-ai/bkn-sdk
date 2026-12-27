@@ -375,6 +375,29 @@ const delivery = await project.getDelivery();
 console.log(current.round, current.draft_revision, delivery.can_publish);
 ```
 
+For a file-only project, use `openbkn project create <name>` and
+`openbkn project configure <project-id> --body-file config.json`. Configuration
+replaces all sources and requirements. Supply a complete `{goal, config}` with
+`config.files` containing each file's name, base ID, file ID and content version.
+Read the current project with `openbkn project get <project-id> --json`. Use its
+round and draft revision in a selection file, for example:
+
+```json
+{"round":1,"draft_revision":0,"file_refs":[{"base_id":5,"file_id":12,"content_version_id":"37"}]}
+```
+
+`openbkn project build <project-id> --body-file selection.json` starts a scoped
+workflow for those files only. Use `extract` instead for concepts alone.
+Check `progress`, `tasks` and `issues` before retrying a lost response. Inspect
+`draft`, `records` and `links`, then run `validate` with the latest round and
+revision. Use `delivery` to check results. See `openbkn project --help`.
+
+On servers that support original text reads, use `openbkn project file-text <project-id>
+--body-file file.json` with one pinned file reference, optionally including `block_ids`.
+To continue a partial response, pass `next_offset` as `offset` with the same selection.
+Use the execution ID from `workflow` for `stop` during file processing and the task ID
+from `tasks` for `retry`.
+
 The project resource covers configuration and source changes, workflow progress,
 file extraction, candidate models, validation, publication and assistant
 history. Use `startScopedWorkflow` for an explicit table/file selection and
