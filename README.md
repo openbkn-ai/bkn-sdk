@@ -75,7 +75,9 @@ openbkn admin org list
 openbkn admin role list
 
 # Raw passthrough to any endpoint
-openbkn call /api/bkn-backend/v1/knowledge-networks
+openbkn call /api/bkn-backend/v1/knowledge-networks --timeout 90
+# One response per nonblank line, in order. Use a /api/ path and optional method and string data. A failed line does not stop later requests. Exit code 1 indicates failures.
+echo '{"url":"/api/bkn-backend/v1/health"}' | openbkn call --batch
 
 # Return an MCP tool result with its validated BKN Trace receipt
 openbkn --json context tool-call <kn-id> <tool-name> --args '{"k":"v"}' --receipt
