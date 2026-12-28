@@ -61,7 +61,9 @@ openbkn admin org list
 openbkn admin role list
 
 # 任意端点的原始透传
-openbkn call /api/bkn-backend/v1/knowledge-networks
+openbkn call /api/bkn-backend/v1/knowledge-networks --timeout 90
+# 每个非空行对应一条响应，按顺序处理。仅接受 /api/ 路径，可选 method 和字符串 data。失败后继续处理后续行，存在失败时退出码为 1。
+echo '{"url":"/api/bkn-backend/v1/health"}' | openbkn call --batch
 
 # 返回 MCP 工具结果及其已校验的 BKN Trace Receipt
 openbkn --json context tool-call <kn-id> <tool-name> --args '{"k":"v"}' --receipt
