@@ -1,5 +1,6 @@
 import { PassThrough, Readable } from "node:stream";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import * as tls from "../../src/api/tls.js";
 import { callBatch } from "../../src/commands/call-batch.js";
 import { callCommand } from "../../src/commands/call.js";
 import { DryRunSignal } from "../../src/utils/dry-run.js";
@@ -39,6 +40,16 @@ describe("call --batch", () => {
     input.end();
     expect(await done).toBe(false);
     expect(fetch).toHaveBeenCalledTimes(1);
+  });
+  it("forwards long deadlines beyond the default transport timeout", async () => {
+    const transport = vi.spyOn(tls, "tlsFetch").mockResolvedValue(new Response("ok"));
+    try {
+      const input = Readable.from(['{"url":"/api/slow"}\n']);
+      expect(await callBatch(ctx, 600_000, input, new PassThrough())).toBe(false);
+      expect(transport.mock.calls[0]?.[3]).toBe(600_000);
+    } finally {
+      transport.mockRestore();
+    }
   });
   it("rejects invalid requests without echoing input or sending credentials off-platform", async () => {
     const fetch = vi.fn();

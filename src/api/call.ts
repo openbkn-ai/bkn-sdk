@@ -95,12 +95,17 @@ export async function rawCall(
     // retries — matches the SDK request path so `call`/`curl` self-heals on an
     // expired token instead of surfacing "token is invalid".
     const res = await authFetch(ctx, () =>
-      tlsFetch(ctx, url, {
-        method,
-        headers: headersFor(),
-        body,
-        signal: controller.signal,
-      }),
+      tlsFetch(
+        ctx,
+        url,
+        {
+          method,
+          headers: headersFor(),
+          body,
+          signal: controller.signal,
+        },
+        opts.timeoutMs,
+      ),
     );
     const text = await res.text();
     const hint = res.ok
