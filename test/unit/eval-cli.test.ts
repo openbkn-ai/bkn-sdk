@@ -18,12 +18,14 @@ afterEach(() => {
 
 describe("Eval CLI", () => {
   it.each([
-    ["preview-rules", "/rule-applications/preview"],
-    ["save-rules", "/rule-applications/save"],
-    ["create-suite", "/suites"],
-    ["preview-run", "/runs/multi/preview"],
-    ["start-run", "/runs/multi"],
-  ])("maps %s to %s without changing the request body", async (name, path) => {
+    ["match-rule", "POST", "/template-config/match-preview"],
+    ["update-rules", "PUT", "/template-config"],
+    ["preview-rules", "POST", "/rule-applications/preview"],
+    ["save-rules", "POST", "/rule-applications/save"],
+    ["create-suite", "POST", "/suites"],
+    ["preview-run", "POST", "/runs/multi/preview"],
+    ["start-run", "POST", "/runs/multi"],
+  ])("maps %s to %s %s without changing the request body", async (name, method, path) => {
     const fetch = vi.fn();
     vi.stubGlobal("fetch", fetch);
     const output = vi.spyOn(process.stdout, "write").mockImplementation(() => true);
@@ -41,7 +43,7 @@ describe("Eval CLI", () => {
     const requests = output.mock.calls.map(([chunk]) => JSON.parse(String(chunk)));
     expect(requests).toEqual([
       expect.objectContaining({
-        method: "POST",
+        method,
         url: `https://eval.example.test/api/bkn-backend/v1/knowledge-networks/kn%2Fa/evals${path}`,
         body,
       }),

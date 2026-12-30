@@ -23,6 +23,25 @@ and use explicit rule targets for `save-rules`; use the returned case IDs as
 with the same scope, a target and an idempotency key. Use `get-run` and
 `run-cases` to inspect status and outcomes.
 
+To change the rule library itself, read it with `rules`, edit the `rules`
+list and send it back with `update-rules`, keeping the `revision` and
+`checksum` from that read. The list replaces the saved one as a whole:
+built-in rules stay first and in order, and only their `enabled` and `preset`
+may change; custom rules follow, and a custom rule left out is removed. A
+custom rule needs an `id` starting with `custom-`, `origin: "custom"`,
+`generationMode: "manual"`, and `title`, `group`, `description`,
+`appliesWhen`, `evidence` and `check`. A conflict means the library changed
+since the read. `match-rule` takes the `kind` and `applicability` of a draft
+rule and reports which resources it would match; `{"all":[]}` matches every
+resource of the kind. `save-rules` does not change rule definitions: it
+generates cases from them. Both commands need a signed-in user with the
+authorize permission on the knowledge network.
+
+```bash
+openbkn --json eval match-rule <kn-id> --body-file draft-rule.json
+openbkn --json eval update-rules <kn-id> --body-file rule-library.json
+```
+
 Use `client.evals.forNetwork(knId).request(operation, input, options)` with an
 operation from `EVAL_OPERATIONS`. Pass exact backend JSON field names in `body`,
 route identifiers in `path` and filters in `query`. All identifiers are encoded.

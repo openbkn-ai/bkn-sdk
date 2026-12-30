@@ -23,6 +23,8 @@ function offset(value: string): number {
 }
 
 type BodyOperation =
+  | "previewEvalRuleMatches"
+  | "saveEvalTemplateConfig"
   | "previewEvalRuleApplication"
   | "saveEvalRuleApplication"
   | "createEvalSuite"
@@ -104,6 +106,18 @@ export function evalCommand(): Command {
       printJson(result, outputOptions(leaf));
     });
 
+  bodyCommand(
+    command,
+    "match-rule",
+    "Preview which resources a draft rule's applicability would match",
+    "previewEvalRuleMatches",
+  );
+  bodyCommand(
+    command,
+    "update-rules",
+    "Replace the rule library: add, edit, enable or disable rule definitions",
+    "saveEvalTemplateConfig",
+  );
   bodyCommand(
     command,
     "preview-rules",
@@ -188,6 +202,7 @@ export function evalCommand(): Command {
       "capabilities",
       "rules",
       "resources",
+      "match-rule",
       "preview-rules",
       "preview-run",
       "list-runs",
@@ -195,7 +210,7 @@ export function evalCommand(): Command {
       "get-run",
       "run-cases",
     ],
-    WRITE: ["save-rules", "create-suite"],
+    WRITE: ["update-rules", "save-rules", "create-suite"],
     RUN: ["authorize-run", "start-run"],
   });
   guide(
@@ -208,7 +223,20 @@ export function evalCommand(): Command {
   with preview-rules before saving cases with save-rules. Create a Suite from
   those case IDs, then use preview-run on the returned Suite ID and version.
   Start the Run only after reviewing selected and blocked cases. Read progress
-  with get-run and results with run-cases. This needs a signed-in Eval user.`,
+  with get-run and results with run-cases. This needs a signed-in Eval user.
+
+  RULE LIBRARY
+  update-rules changes the rule definitions themselves; save-rules only
+  generates cases from them. Read the library with rules, edit its rules list,
+  and send it back with the revision and checksum from that read. The list
+  replaces the saved one: keep every built-in rule first and in order (only
+  enabled and preset may change), then the custom rules; a custom rule left
+  out is removed. A custom rule needs an id starting with custom-, origin
+  custom, generationMode manual, and title, group, description, appliesWhen,
+  evidence and check. match-rule takes the kind and applicability of a draft
+  rule; {"all":[]} matches every resource of the kind. A conflict means the
+  library changed since the read: read it again. Both commands need a
+  signed-in user with the authorize permission on the knowledge network.`,
   );
   return group(command, "DATA & KNOWLEDGE");
 }
