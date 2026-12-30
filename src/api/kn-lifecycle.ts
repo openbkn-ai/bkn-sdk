@@ -23,7 +23,7 @@ type Reset = {
   overwrite_changes?: boolean;
 };
 
-function segment(value: string | number): string {
+export function segment(value: string | number): string {
   const text = String(value);
   if (!text.trim() || text === "." || text === "..") {
     throw new InputError("A non-empty knowledge network or item identifier is required.");
@@ -31,10 +31,14 @@ function segment(value: string | number): string {
   return encodeURIComponent(text);
 }
 
-function forNetwork(ctx: RequestContext, id: string) {
+export function forNetwork(ctx: RequestContext, id: string) {
   const base = `/api/bkn-backend/v1/knowledge-networks/${segment(id)}`;
-  return (path: string, options?: RequestInitEx) =>
-    request(ctx, base + path, { redirect: "manual", responseParser: parseBigIntJSON, ...options });
+  return <T = unknown>(path: string, options?: RequestInitEx) =>
+    request<T>(ctx, base + path, {
+      redirect: "manual",
+      responseParser: parseBigIntJSON,
+      ...options,
+    });
 }
 
 export function knVersions(ctx: RequestContext, id: string) {

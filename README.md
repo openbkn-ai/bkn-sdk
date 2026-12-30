@@ -364,7 +364,9 @@ Use `bkn.kn.versions(knId)` to read versioning state, publish or reset a draft.
 Use `knVersion` to select a historical version or a draft when reading a schema.
 `bkn.kn.draft(knId)` performs explicit draft writes and requires a definition
 revision for replacement and removal. `bkn.kn.events(knId)` covers the event
-ledger and rule checks.
+ledger and rule checks. `bkn.kn.businessRules(knId)` and
+`bkn.kn.businessTerms(knId)` build and maintain the business rules and the
+glossary agents receive with the network.
 
 For project construction on Professional and higher editions, use
 `bkn.project.list()`, `bkn.project.create({ name })` or open an existing project

@@ -37,6 +37,8 @@ import {
   updateConceptGroup,
   uploadBkn,
 } from "../api/bkn-backend.js";
+import { knBusinessRules } from "../api/business-rules.js";
+import { knBusinessTerms } from "../api/business-terms.js";
 import { platformEdition } from "../api/edition.js";
 import { knEvents, knVersions } from "../api/kn-lifecycle.js";
 
@@ -189,6 +191,8 @@ export function kn(ctx: RequestContext) {
     draft: (knId: string) => knDraft(ctx, knId),
     versions: (knId: string) => knVersions(ctx, knId),
     events: (knId: string) => knEvents(ctx, knId),
+    businessRules: (knId: string) => knBusinessRules(ctx, knId),
+    businessTerms: (knId: string) => knBusinessTerms(ctx, knId),
     list: (opts?: ListKnOptions) => listKnowledgeNetworks(ctx, opts),
     get: (knId: string, opts?: GetKnOptions) => getKnowledgeNetwork(ctx, knId, opts),
     search: (knId: string, query: string, opts?: SearchInstanceOptions) =>

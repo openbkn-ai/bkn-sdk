@@ -460,6 +460,8 @@ export type {
   GraphAnalysis,
   UpdateAnalysisInput,
 } from "./api/workshop.js";
+export type * from "./api/business-rules.js";
+export type * from "./api/business-terms.js";
 export type { ActionTypeList, KnReadOptions } from "./api/knowledge-networks.js";
 
 export type * from "./api/object-metric-definition.js";

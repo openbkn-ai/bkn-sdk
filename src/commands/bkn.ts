@@ -28,6 +28,8 @@ import {
   positiveInt,
   readBody,
 } from "./_shared.js";
+import { businessRuleCommand } from "./business-rule.js";
+import { businessTermCommand } from "./business-term.js";
 
 const int = (v: string) => Number.parseInt(v, 10);
 
@@ -1381,6 +1383,8 @@ should be able to account for.
     WRITE: ["publish", "reset-draft"],
   });
   groupChildren(events, { READ: ["list", "get", "rule-checks"] });
+  bkn.addCommand(businessRuleCommand());
+  bkn.addCommand(businessTermCommand());
 
   groupChildren(bkn, {
     GROUPS: [
@@ -1394,6 +1398,8 @@ should be able to account for.
       "action-schedule",
       "version",
       "event",
+      "business-rule",
+      "business-term",
     ],
     READ: [
       "pull",

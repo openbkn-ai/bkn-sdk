@@ -306,6 +306,7 @@ BKN SDK 是 OpenBKN 项目的一部分，采用 **Apache License, Version 2.0**�
 
 `bkn.kn.versions(knId)` 读取版本状态、发布或重置草稿。`bkn.kn.draft(knId)` 提供显式草稿写入，更新和删除需携带定义修订号。
 列表和详情可用 `knVersion` 读取草稿或历史版本，事件与规则检查通过 `bkn.kn.events(knId)` 访问。
+`bkn.kn.businessRules(knId)` 和 `bkn.kn.businessTerms(knId)` 创建和维护随知识网络交给 Agent 的业务规则与术语表。
 专业版及以上可用 `bkn.project.list()` 查看项目，用
 `bkn.project.create({ name })` 创建项目，用
 `bkn.project.forProject(projectId)` 读取和管理已有项目。该入口覆盖来源配置、构建进度、
