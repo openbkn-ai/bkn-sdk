@@ -1,5 +1,5 @@
 {
-  "takenFor": "0.3.0",
+  "takenFor": "0.3.1-rc.1",
   "operations": {
     "DELETE /api/bkn-backend/v1/knowledge-networks/{}": {
       "source": "bkn-foundry",
