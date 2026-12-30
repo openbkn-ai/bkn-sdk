@@ -316,6 +316,24 @@ describe("bkn business-term", () => {
     expect(process.exitCode).toBe(1);
   });
 
+  it("names the import when a later batch fails, so a repeat finishes the same one", async () => {
+    let batches = 0;
+    const sent = stub(200, () => {
+      batches += 1;
+      if (batches > 1) throw new Error("connection lost");
+      return { added: 5000, merged: 0, skipped: 0, failed: 0, rows: [] };
+    });
+    const hint = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
+    const rows = Array.from({ length: 5001 }, (_, index) => ({ term: `t${index}` }));
+    await expect(
+      run("business-term", "import", "kn", "--body", JSON.stringify(rows)),
+    ).rejects.toThrow();
+    const { import_id: id } = sent[0]?.body as { import_id: string };
+    const said = hint.mock.calls.map(([chunk]) => String(chunk)).join("");
+    expect(said).toContain("The first 5000 rows are imported");
+    expect(said).toContain(`--import-id ${id}`);
+  });
+
   it.each([
     [["update", "kn", "t1"], "Nothing to change"],
     [["confirm", "kn", ","], "at least one term id"],

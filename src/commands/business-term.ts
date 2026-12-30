@@ -220,7 +220,7 @@ export function businessTermCommand(): Command {
         } catch (error) {
           if (start > 0) {
             process.stderr.write(
-              `The first ${start} rows are imported; run the same command again to send the rest.\n`,
+              `The first ${start} rows are imported. To finish the same import, run the command again with --import-id ${importId}.\n`,
             );
           }
           throw error;
