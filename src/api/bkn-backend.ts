@@ -41,8 +41,54 @@ export interface BranchOptions {
   branch?: string;
 }
 
+/** Which version of a network a read looks at. */
+export interface KnReadOptions extends BranchOptions {
+  knVersion?: "running" | "draft" | number;
+  draftRevision?: number | bigint;
+}
+
+export function versionReadQuery(opts: KnReadOptions, legacyBranch?: string) {
+  if (opts.knVersion !== undefined && opts.branch) {
+    throw new InputError("knVersion and branch cannot be combined.");
+  }
+  if (opts.draftRevision !== undefined && opts.knVersion !== "draft") {
+    throw new InputError("draftRevision requires knVersion set to draft.");
+  }
+  return {
+    branch: opts.knVersion === undefined ? opts.branch || legacyBranch : undefined,
+    kn_version: opts.knVersion,
+    draft_revision: opts.draftRevision?.toString(),
+  };
+}
+
+/**
+ * A write to `branch=draft` of a versioned network says what it was based on, or the
+ * platform refuses it with 428. A write that does not name the draft needs neither.
+ */
+export interface DraftWriteOptions extends BranchOptions {
+  /** `revision` of the one definition this write changes or deletes. */
+  ifMatch?: string | number | bigint;
+  /** Draft revision: for an import, or a delete of several definitions. */
+  expectedDraftRevision?: number | bigint;
+}
+
+/** The query of a write that takes no import or validation mode. */
+export function draftWriteQuery(opts: DraftWriteOptions = {}) {
+  return {
+    branch: opts.branch || undefined,
+    expected_draft_revision: opts.expectedDraftRevision?.toString(),
+  };
+}
+
+export function ifMatchHeader(opts: DraftWriteOptions = {}): Record<string, string> | undefined {
+  if (opts.ifMatch === undefined) return undefined;
+  const revision = String(opts.ifMatch).trim();
+  if (!revision) throw new InputError("A definition revision is required.");
+  return { "If-Match": revision };
+}
+
 /** `branch` + `strict_mode`: updates and member edits. */
-export interface StrictWriteOptions extends BranchOptions {
+export interface StrictWriteOptions extends DraftWriteOptions {
   /** Validate that dependencies exist (backend default true); false skips the check. */
   strictMode?: boolean;
 }
@@ -51,19 +97,25 @@ export interface StrictWriteOptions extends BranchOptions {
 export interface ImportWriteOptions extends StrictWriteOptions {
   /** Duplicate concepts: `normal` errors (backend default), `overwrite` replaces, `ignore` skips. */
   importMode?: ImportMode;
+  /**
+   * With `overwrite`, let a definition written without aliases, lifecycle or property
+   * declarations clear the stored ones; otherwise the platform refuses it with 409.
+   */
+  confirmClearDeclarations?: boolean;
 }
 
 /** The query string of a bkn-backend write; flags left unset are not sent. */
 export function writeQuery(opts: ImportWriteOptions = {}) {
   return {
-    branch: opts.branch || undefined,
+    ...draftWriteQuery(opts),
     strict_mode: opts.strictMode === undefined ? undefined : String(opts.strictMode),
     import_mode: opts.importMode || undefined,
+    confirm_clear_declarations: opts.confirmClearDeclarations ? "true" : undefined,
   };
 }
 
 /** Query flags `bkn push` (`POST /bkns`) accepts besides the branch. */
-export interface BknImportOptions extends StrictWriteOptions {
+export interface BknImportOptions extends Omit<ImportWriteOptions, "importMode" | "ifMatch"> {
   /**
    * As on a create, but omitted means `overwrite`. Only an upload takes `replace`: `overwrite`
    * that also deletes every definition and capability binding the package leaves out.
@@ -91,6 +143,12 @@ export async function uploadBkn(
   if (opts.strictMode !== undefined) url.searchParams.set("strict_mode", String(opts.strictMode));
   if (opts.bindingPolicy) url.searchParams.set("binding_policy", opts.bindingPolicy);
   if (opts.overwriteChanges) url.searchParams.set("overwrite_changes", "true");
+  if (opts.confirmClearDeclarations) {
+    url.searchParams.set("confirm_clear_declarations", "true");
+  }
+  if (opts.expectedDraftRevision !== undefined) {
+    url.searchParams.set("expected_draft_revision", String(opts.expectedDraftRevision));
+  }
   await ensureCompatible(ctx, url);
   const form = new FormData();
   form.append(
@@ -107,6 +165,14 @@ export async function uploadBkn(
   return text ? parseBigIntJSON(text) : undefined;
 }
 
+export interface BknExportOptions extends KnReadOptions {
+  /**
+   * Specification of the package. Left out, the platform writes 3.0 for a network that only
+   * 3.0 can hold, else 2.x; `2.0` and `2.1` drop declarations that need 3.0.
+   */
+  bknSpec?: "2.0" | "2.1" | "3.0";
+}
+
 /**
  * Download a knowledge network as a BKN tar.
  * `GET /api/bkn-backend/v1/bkns/<knId>?branch=<branch>` → raw tar bytes.
@@ -114,10 +180,13 @@ export async function uploadBkn(
 export async function downloadBkn(
   ctx: RequestContext,
   knId: string,
-  opts: { branch?: string } = {},
+  opts: BknExportOptions = {},
 ): Promise<Buffer> {
   const url = new URL(`${ctx.baseUrl}${BKNS}/${encodeURIComponent(knId)}`);
-  url.searchParams.set("branch", opts.branch ?? "main");
+  for (const [name, value] of Object.entries(versionReadQuery(opts, "main"))) {
+    if (value !== undefined) url.searchParams.set(name, String(value));
+  }
+  if (opts.bknSpec) url.searchParams.set("bkn_spec", opts.bknSpec);
   await ensureCompatible(ctx, url);
   const res = await authFetch(ctx, () =>
     tlsFetch(ctx, url, { method: "GET", headers: buildHeaders(ctx) }),
@@ -175,12 +244,12 @@ export function runCypherQuery(
   ctx: RequestContext,
   knId: string,
   body: CypherQueryBody,
-  branch?: string,
+  opts: KnReadOptions = {},
 ): Promise<unknown> {
   return request(ctx, knPath(knId, "cypher-queries"), {
     method: "POST",
     body,
-    query: { branch: branch || undefined },
+    query: versionReadQuery(opts),
     // Entries are raw row values: a BIGINT column past 2^53 must not be rounded.
     responseParser: parseBigIntJSON,
   });
@@ -200,18 +269,17 @@ export function relationTypePaths(
   ctx: RequestContext,
   knId: string,
   body: unknown,
-  opts: BranchOptions = {},
+  opts: KnReadOptions = {},
 ): Promise<unknown> {
   return request(ctx, knPath(knId, "relation-type-paths"), {
     method: "POST",
     headers: { "X-HTTP-Method-Override": "GET" },
-    query: { branch: opts.branch || undefined },
+    query: versionReadQuery(opts),
     body,
   });
 }
 
-export interface ConceptGroupListOptions {
-  branch?: string;
+export interface ConceptGroupListOptions extends KnReadOptions {
   namePattern?: string;
   /** Exact tag match. */
   tag?: string;
@@ -230,7 +298,7 @@ export function listConceptGroups(
 ): Promise<unknown> {
   return request(ctx, knPath(knId, "concept-groups"), {
     query: {
-      branch: opts.branch || undefined,
+      ...versionReadQuery(opts),
       name_pattern: opts.namePattern || undefined,
       tag: opts.tag || undefined,
       sort: opts.sort || undefined,
@@ -241,8 +309,7 @@ export function listConceptGroups(
   });
 }
 
-export interface ConceptGroupGetOptions {
-  branch?: string;
+export interface ConceptGroupGetOptions extends KnReadOptions {
   /** Calculate and return statistics. */
   includeStatistics?: boolean;
   /** Response view mode; the default view when empty. */
@@ -257,7 +324,7 @@ export function getConceptGroup(
 ): Promise<unknown> {
   return request(ctx, knPath(knId, `concept-groups/${encodeURIComponent(cgId)}`), {
     query: {
-      branch: opts.branch || undefined,
+      ...versionReadQuery(opts),
       include_statistics: opts.includeStatistics ? "true" : undefined,
       mode: opts.mode || undefined,
     },
@@ -284,7 +351,8 @@ export function updateConceptGroup(
 ): Promise<unknown> {
   return request(ctx, knPath(knId, `concept-groups/${encodeURIComponent(cgId)}`), {
     method: "PUT",
-    query: writeQuery({ branch: opts.branch, strictMode: opts.strictMode }),
+    query: writeQuery(opts),
+    headers: ifMatchHeader(opts),
     body,
   });
 }
@@ -292,11 +360,12 @@ export function deleteConceptGroup(
   ctx: RequestContext,
   knId: string,
   cgId: string,
-  opts: BranchOptions = {},
+  opts: DraftWriteOptions = {},
 ): Promise<unknown> {
   return request(ctx, knPath(knId, `concept-groups/${encodeURIComponent(cgId)}`), {
     method: "DELETE",
-    query: { branch: opts.branch || undefined },
+    query: draftWriteQuery(opts),
+    headers: ifMatchHeader(opts),
   });
 }
 export function addConceptGroupMembers(
@@ -308,7 +377,8 @@ export function addConceptGroupMembers(
 ): Promise<unknown> {
   return request(ctx, knPath(knId, `concept-groups/${encodeURIComponent(cgId)}/object-types`), {
     method: "POST",
-    query: writeQuery({ branch: opts.branch, strictMode: opts.strictMode }),
+    query: writeQuery(opts),
+    headers: ifMatchHeader(opts),
     body,
   });
 }
@@ -317,36 +387,38 @@ export function removeConceptGroupMembers(
   knId: string,
   cgId: string,
   otIds: string | string[],
-  opts: BranchOptions = {},
+  opts: DraftWriteOptions = {},
 ): Promise<unknown> {
   return request(
     ctx,
     knPath(knId, `concept-groups/${encodeURIComponent(cgId)}/object-types/${idSegment(otIds)}`),
     {
       method: "DELETE",
-      query: { branch: opts.branch || undefined },
+      query: draftWriteQuery(opts),
+      headers: ifMatchHeader(opts),
     },
   );
 }
 
 /**
- * One capability to bind. The binding is always tool-level: a skill by id, a tool box tool
+ * One capability to bind: a skill or a knowledge base by id, a tool box tool
  * by `(box_id, capability_id)`, an MCP Server tool by `(box_id = mcp_id, capability_id =
  * tool name)`. `all_tools` names a box or server and is expanded by the backend at write
  * time into one binding per tool it holds right now.
  */
 export interface CapabilityAttachEntry {
-  capability_type: "skill" | "function" | "mcp_tool";
+  capability_type: "skill" | "function" | "mcp_tool" | "knowledge_base";
   box_id?: string;
   capability_id?: string;
   all_tools?: boolean;
   comment?: string;
 }
 
-export interface CapabilityListOptions {
-  branch?: string;
-  /** `skill`, `function` or `mcp_tool`. */
+export interface CapabilityListOptions extends KnReadOptions {
+  /** `skill`, `function`, `mcp_tool` or `knowledge_base`. */
   type?: string;
+  /** Only stored bindings, without the tools that object and action types refer to. */
+  mountedOnly?: boolean;
   /** Narrow function / mcp_tool bindings to one tool box or MCP Server. */
   boxId?: string;
   /** `openapi` or `function`: the kind of tool box behind a function binding. */
@@ -371,8 +443,9 @@ export function listCapabilities(
 ): Promise<unknown> {
   return request(ctx, knPath(knId, "capabilities"), {
     query: {
-      branch: opts.branch || undefined,
+      ...versionReadQuery(opts),
       type: opts.type || undefined,
+      mounted_only: opts.mountedOnly ? "true" : undefined,
       box_id: opts.boxId || undefined,
       metadata_type: opts.metadataType || undefined,
       with_detail: opts.withDetail ? "true" : undefined,
@@ -409,12 +482,12 @@ export function detachCapabilities(
   ctx: RequestContext,
   knId: string,
   bindingIds: string[],
-  branch?: string,
+  opts: DraftWriteOptions = {},
 ): Promise<unknown> {
   return request(
     ctx,
     knPath(knId, `capabilities/${bindingIds.map(encodeURIComponent).join(",")}`),
-    { method: "DELETE", query: { branch: branch || undefined } },
+    { method: "DELETE", query: draftWriteQuery(opts), headers: ifMatchHeader(opts) },
   );
 }
 

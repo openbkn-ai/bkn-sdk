@@ -33,8 +33,8 @@ interface DescribedArgument {
 /**
  * Where the ids that cross command boundaries come from. A caller holding none
  * of them otherwise has to guess which list command mints which, and the names
- * are consistent enough across 294 commands to answer it here rather than in
- * 223 argument descriptions.
+ * are consistent enough across commands to answer it here rather than in every
+ * argument description.
  */
 const ID_SOURCES: Record<string, string> = {
   "project-id": "openbkn project list",
@@ -43,8 +43,17 @@ const ID_SOURCES: Record<string, string> = {
   "project-object-id": "openbkn project draft <project-id>",
   "project-relation-id": "openbkn project draft <project-id>",
   "kn-id": "openbkn bkn list",
+  "kn-ids": "openbkn bkn list",
+  "target-kn-id": "openbkn bkn list",
+  "kn-version": "openbkn bkn version list <kn-id>",
+  "value-type-id": "openbkn bkn value-type list <kn-id>",
+  "risk-type-id": "openbkn bkn risk-type list <kn-id>",
+  "cg-id": "openbkn bkn concept-group list <kn-id>",
+  "binding-ids": "openbkn bkn capability list <kn-id>",
+  "event-id": "openbkn bkn event list <kn-id>",
   "run-id": "openbkn eval list-runs <kn-id>",
   "rule-id": "openbkn bkn business-rule list <kn-id>",
+  "conversion-id": "openbkn bkn business-rule conversions <kn-id> <rule-id>",
   "term-id": "openbkn bkn business-term list <kn-id>",
   "term-ids": "openbkn bkn business-term list <kn-id>",
   "catalog-id": "openbkn vega catalog list",

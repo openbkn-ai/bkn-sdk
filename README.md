@@ -366,7 +366,8 @@ Use `knVersion` to select a historical version or a draft when reading a schema.
 revision for replacement and removal. `bkn.kn.events(knId)` covers the event
 ledger and rule checks. `bkn.kn.businessRules(knId)` and
 `bkn.kn.businessTerms(knId)` build and maintain the business rules and the
-glossary agents receive with the network.
+glossary agents receive with the network. `bkn.kn.drafting(knId)` lets a model
+propose rules, terms, metrics and handling inputs; it saves nothing.
 
 For project construction on Professional and higher editions, use
 `bkn.project.list()`, `bkn.project.create({ name })` or open an existing project

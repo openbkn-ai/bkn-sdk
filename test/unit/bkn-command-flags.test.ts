@@ -174,9 +174,6 @@ describe("openbkn bkn flags", () => {
       "delete",
     );
     expect(kn.actionTypes).toHaveBeenCalledWith("kn-1", {
-      branch: "main",
-      namePattern: undefined,
-      tag: undefined,
       operationKind: "relation",
       relationOperation: "delete",
     });
@@ -255,7 +252,6 @@ describe("openbkn bkn flags", () => {
   it("schema lists take name-pattern, tag and branch", async () => {
     await run("object-type", "list", "kn-1", "--name-pattern", "ord", "--tag", "t");
     expect(kn.objectTypes).toHaveBeenCalledWith("kn-1", {
-      branch: "main",
       namePattern: "ord",
       tag: "t",
     });
@@ -268,10 +264,7 @@ describe("openbkn bkn flags", () => {
       expect.objectContaining({ tag: "t", limit: 5 }),
     );
     await run("action-schedule", "list", "kn-1", "--status", "inactive");
-    expect(kn.actionSchedules).toHaveBeenCalledWith(
-      "kn-1",
-      expect.objectContaining({ status: "inactive", limit: undefined }),
-    );
+    expect(kn.actionSchedules).toHaveBeenCalledWith("kn-1", { status: "inactive" });
   });
 
   it.each([

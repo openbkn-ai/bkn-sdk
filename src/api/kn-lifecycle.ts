@@ -17,6 +17,8 @@ type Publish = Label & {
   allow_outdated_base?: boolean;
   fail_on_skipped_sources?: boolean;
 };
+/** Answer `{status: "running"}` after five seconds instead of holding the connection. */
+type Background = { background?: boolean };
 type Reset = {
   expected_draft_revision: Revision;
   from_version?: number;
@@ -43,22 +45,33 @@ export function forNetwork(ctx: RequestContext, id: string) {
 
 export function knVersions(ctx: RequestContext, id: string) {
   const call = forNetwork(ctx, id);
-  const change = (path: string, body: unknown, idempotencyKey?: string) =>
-    call(path, {
+  const change = (path: string, body: unknown, idempotencyKey?: string, inBackground = false) => {
+    if (inBackground && idempotencyKey === undefined) {
+      throw new InputError("A background operation needs an idempotency key to ask for later.");
+    }
+    return call(path, {
       method: "POST",
       body,
-      headers: idempotencyKey === undefined ? undefined : { "Idempotency-Key": idempotencyKey },
+      headers: {
+        ...(idempotencyKey === undefined ? {} : { "Idempotency-Key": idempotencyKey }),
+        ...(inBackground ? { Prefer: "respond-async" } : {}),
+      },
     });
+  };
   const versionPath = (version: number) => `/versions/${segment(version)}`;
 
   return {
     state: () => call("/versioning"),
-    enable: (body: Label = {}, key?: string) => change("/versioning", body, key),
+    enable: (body: Label = {}, key?: string, opts: Background = {}) =>
+      change("/versioning", body, key, opts.background),
+    /** `{status: "running"}` while the operation of this key runs, then what it answered. */
+    operation: (key: string) => call(`/versioning/operations/${segment(key)}`),
     list: (query?: Page & { status?: string }) => call("/versions", { query }),
     get: (version: number) => call(versionPath(version)),
     history: (query?: Page) => call("/versions/events", { query }),
     referencedResources: () => call("/versions/referenced-resources"),
-    publish: (body: Publish, key?: string) => change("/versions", body, key),
+    publish: (body: Publish, key?: string, opts: Background = {}) =>
+      change("/versions", body, key, opts.background),
     activate: (
       version: number,
       body: Notes & { expected_running_version: Revision },

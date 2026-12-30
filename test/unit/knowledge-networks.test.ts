@@ -336,7 +336,7 @@ describe("cypher queries", () => {
         query: "MATCH (o:order) WHERE o.id = $id RETURN o.no AS no",
         parameters: { id: 9007199254740993n },
       },
-      "dev",
+      { branch: "dev" },
     );
     const [url, init] = firstCall(f);
     const parsed = new URL(url);
