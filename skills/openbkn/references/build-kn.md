@@ -12,4 +12,8 @@ From local CSVs: load them into the catalog's own database, then
 `openbkn vega catalog discover <catalog-id>` and build from the catalog as
 above. There is no CSV import command — the service it ran on is gone.
 
-Then verify: `bkn get <kn> --stats`, `bkn search <kn> "<q>"`. Needs a physical catalog (logical catalogs can't be discovered/written).
+Without any table: describe the object types in a BKN package and run
+`openbkn bkn push <dir> --new-datasets`. The platform creates a Dataset for each
+object type and binds it. See [bkn.md](bkn.md) (「对象类的数据」) and the create-bkn skill.
+
+Then verify: `bkn get <kn> --stats`, `bkn search <kn> "<q>"`. `create-from-catalog` needs a physical catalog (logical catalogs can't be discovered/written).

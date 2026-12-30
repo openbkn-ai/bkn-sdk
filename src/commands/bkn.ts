@@ -644,6 +644,11 @@ not bound until you attach it (\`capability list\` counts it under boxes[].unmou
       "environment-local bindings: preserve (default) | detach",
       oneOf("--binding-policy", BINDING_POLICIES),
     )
+    .option("--new-datasets", "create and bind a Dataset for each object type that has no data yet")
+    .option(
+      "--catalog-id <id>",
+      "with --new-datasets, the catalog to create them in (default: the platform chooses)",
+    )
     .option(
       "--confirm-clear-declarations",
       "let a definition without aliases, lifecycle or property declarations clear the stored ones",
@@ -666,11 +671,23 @@ What happens to a network that already exists:
              group member and capability binding the package leaves out, in one transaction.
              Push first lists what would go, and stops unless --yes is given.
 
-In every mode a package that leaves out a stored object metric version is refused.`,
+In every mode a package that leaves out a stored object metric version is refused.
+
+Data of the object types:
+  Without a Data Source in the package an object type keeps the data it is bound to; replace and
+  --binding-policy detach clear the binding. With --new-datasets an object type that has no data
+  gets a Dataset with one field per data property, ready to be written to, and replace keeps the
+  bindings. The object type needs a primary key and property names of letters, digits and
+  underscores that start with a letter. The answer lists the new Datasets in datasets. Without
+  --catalog-id they go to the catalog the network's Datasets are in, or to one named after the
+  network, which is created when missing. When the push fails, the new Datasets are removed.`,
     )
     .action(async (dir: string, opts, cmd: Command) => {
       if (opts.overwriteChanges && opts.importMode !== "replace") {
         throw new InputError("--overwrite-changes needs --import-mode replace.");
+      }
+      if (opts.catalogId && !opts.newDatasets) {
+        throw new InputError("--catalog-id needs --new-datasets.");
       }
       const declared = validateBknDirectory(dir).capabilities;
       const result = await clientFrom(cmd).kn.push(dir, {
@@ -681,6 +698,8 @@ In every mode a package that leaves out a stored object metric version is refuse
         verifyIntegrity: true,
         onIntegrityWarning: (warning) => process.stderr.write(`warning: ${warning}\n`),
         onEditionWarning: (warning) => process.stderr.write(`warning: ${warning}\n`),
+        newDatasets: opts.newDatasets,
+        catalogId: opts.catalogId,
         overwriteChanges: opts.overwriteChanges,
         confirmClearDeclarations: opts.confirmClearDeclarations,
         expectedDraftRevision: opts.expectedDraftRevision,

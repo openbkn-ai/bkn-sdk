@@ -125,6 +125,13 @@ export interface BknImportOptions extends Omit<ImportWriteOptions, "importMode" 
   overwriteChanges?: boolean;
   /** `preserve` keeps environment-local bindings; `detach` drops them. */
   bindingPolicy?: "preserve" | "detach";
+  /**
+   * Create a Dataset for each object type that has no data, neither in the package nor on the
+   * platform, and bind the object type to it. The answer lists them in `datasets`.
+   */
+  newDatasets?: boolean;
+  /** With `newDatasets`, the catalog to create them in; the platform chooses one when omitted. */
+  catalogId?: string;
 }
 
 /**
@@ -142,6 +149,8 @@ export async function uploadBkn(
   if (opts.importMode) url.searchParams.set("import_mode", opts.importMode);
   if (opts.strictMode !== undefined) url.searchParams.set("strict_mode", String(opts.strictMode));
   if (opts.bindingPolicy) url.searchParams.set("binding_policy", opts.bindingPolicy);
+  if (opts.newDatasets) url.searchParams.set("new_datasets", "true");
+  if (opts.catalogId) url.searchParams.set("catalog_id", opts.catalogId);
   if (opts.overwriteChanges) url.searchParams.set("overwrite_changes", "true");
   if (opts.confirmClearDeclarations) {
     url.searchParams.set("confirm_clear_declarations", "true");

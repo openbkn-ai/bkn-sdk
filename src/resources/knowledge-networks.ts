@@ -464,6 +464,8 @@ export function kn(ctx: RequestContext) {
         importMode: opts?.importMode,
         strictMode: opts?.strictMode,
         bindingPolicy: opts?.bindingPolicy,
+        newDatasets: opts?.newDatasets,
+        catalogId: opts?.catalogId,
         overwriteChanges: opts?.overwriteChanges,
         confirmClearDeclarations: opts?.confirmClearDeclarations,
         expectedDraftRevision: opts?.expectedDraftRevision,
@@ -502,21 +504,36 @@ export function kn(ctx: RequestContext) {
       }
       for (const warning of warnings) opts?.onIntegrityWarning?.(warning);
       const result = await uploadBkn(ctx, packDirectoryToTar(dir), importOptions);
-      if (!before) return withIntegrityWarnings(result, warnings);
-
-      try {
-        warnings = lostIndexWarnings(
-          before,
-          snapshotObjectTypes(await listObjectTypesWithDetails(ctx, validation.networkId, branch)),
-          { bindingPolicy: opts?.bindingPolicy, importMode: opts?.importMode },
+      const found: string[] = [];
+      // A platform that does not know the parameter ignores it and answers without the list.
+      if (
+        opts?.newDatasets &&
+        !isDryRun() &&
+        !Array.isArray((result as { datasets?: unknown } | null | undefined)?.datasets)
+      ) {
+        found.push(
+          "this platform cannot create Datasets on push, so object types without a Data Source have no data. Upgrade the platform, or create the Datasets and bind the object types to them.",
         );
-      } catch {
-        warnings = [
-          `Could not verify object-type bindings/index operators on branch '${branch}' after push; inspect them before relying on search.`,
-        ];
       }
-      for (const warning of warnings) opts?.onIntegrityWarning?.(warning);
-      return withIntegrityWarnings(result, warnings);
+      if (before) {
+        try {
+          found.push(
+            ...lostIndexWarnings(
+              before,
+              snapshotObjectTypes(
+                await listObjectTypesWithDetails(ctx, validation.networkId, branch),
+              ),
+              { bindingPolicy: opts?.bindingPolicy, importMode: opts?.importMode },
+            ),
+          );
+        } catch {
+          found.push(
+            `Could not verify object-type bindings/index operators on branch '${branch}' after push; inspect them before relying on search.`,
+          );
+        }
+      }
+      for (const warning of found) opts?.onIntegrityWarning?.(warning);
+      return withIntegrityWarnings(result, [...warnings, ...found]);
     },
     /** Download a knowledge network and extract it into a local directory. */
     pull: async (knId: string, dir: string, opts?: BknExportOptions) => {

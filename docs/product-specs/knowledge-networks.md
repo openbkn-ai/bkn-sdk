@@ -82,6 +82,15 @@ SDK callers can use `client.kn.migrate(definition, options)`.
 - `bkn push` validates mask-rule JSON, required parameters, bounds, property-type
   compatibility, and kind-specific fields before packaging or making a network
   request. `bkn pull` preserves the `.bkn` payload unchanged.
+- `bkn push --new-datasets [--catalog-id id]` (SDK `kn.push(dir, { newDatasets,
+  catalogId })`) sends `new_datasets=true` and `catalog_id`: the platform creates
+  and binds a Dataset for each object type that has no data, and answers with
+  `datasets` (`id`, `name`, `catalog_id`, `object_type_id`, …). The rules and the
+  choice of the catalog are the platform's; the CLI only refuses `--catalog-id` without
+  `--new-datasets`. A platform that does not know the parameter ignores it, so an
+  answer without `datasets` adds a warning to stderr and `integrity_warnings`.
+  Without the option, an object type the package gives no `Data Source` keeps its
+  binding, except with `--binding-policy detach` or `--import-mode replace`.
 - The CLI `bkn push` reads the target branch's visible object-type list before and
   after import. It warns on stderr, naming an object type and property, when a
   `data_source` binding disappears/changes or `condition_operations` are lost.

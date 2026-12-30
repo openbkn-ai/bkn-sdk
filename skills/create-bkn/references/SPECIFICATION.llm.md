@@ -205,7 +205,12 @@ frontmatter 另可写 `aliases`（别名列表，见「别名」）与 `lifecycl
 
 ### Data Source
 
-`Type` 固定 `resource`；`ID` 是 Vega 资源 ID（`openbkn bkn resources` / `openbkn vega resource list` 可查）；`Name` 仅供阅读。不绑定资源时省略整节。
+`Type` 固定 `resource`；`ID` 是 Vega 资源 ID（`openbkn bkn resources` / `openbkn vega resource list` 可查）；`Name` 仅供阅读。
+
+没有数据表的对象类省略整节：
+
+- 推送时加 `--new-datasets`，平台为它新建一个 Dataset 并完成绑定，名称与对象类相同。需要另取名称时，写一行 `ID` 留空、`Name` 为新名称的 `Data Source`。这时必须有主键；属性名以字母开头，只含字母、数字和 `_`；类型不能是 `keyword`（改用 `string`）、`binary`、`vector`。
+- 不加 `--new-datasets` 时，对象类没有数据；平台上已经绑定了数据的，保留原来的绑定。
 
 ### Data Properties
 

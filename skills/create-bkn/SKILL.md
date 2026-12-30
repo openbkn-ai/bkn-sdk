@@ -7,7 +7,8 @@ description: >-
   property declarations (semantic, required, constraints), value types and enums, aliases, relation
   declarations (reverse name, cardinality, constraints, relation properties), lifecycle and
   fallback paths. Use when creating knowledge networks, BKN files, object types, relation types,
-  action types, value types, concept groups, or when user asks to model business knowledge in BKN format.
+  action types, value types, concept groups, or when user asks to model business knowledge in BKN format,
+  or wants the platform to keep business records (customers, visits, orders) that no table holds yet.
   When the openbkn skill is also loaded, use it to run the openbkn CLI (auth, bkn push) after files exist.
 ---
 
@@ -77,6 +78,26 @@ openbkn vega resource create --json --catalog-id <catalog-id> --name v_patient -
   --logical-view-definition '<logical_view_definition of the draft>' --schema-definition '<schema_definition from the preview>'
 ```
 
+## Things without a table
+
+When the user describes what they want to keep (customers, visits, purchase orders) and no table holds it, the platform creates the storage: `openbkn bkn push <dir> --new-datasets` makes one Dataset per object type, with a field for each data property, and binds it. The user never creates a table, looks up an ID or maps a field.
+
+1. **Ask only about the business**: what one record is, what tells two records apart, what is kept about it, which values a status can take. Decide IDs, types, keys, catalogs and file names yourself, and state an assumption instead of asking when the answer is likely.
+2. **Write the object type without `### Data Source` and without the `Mapped Field` column.** The rest is as usual, with these limits, because every data property becomes a field:
+   - `Primary Keys` is required. When nothing in the business tells records apart, add a number such as `visit_no`.
+   - Property names start with a letter and hold only letters, digits and `_`. The business name goes into `Display Name`.
+   - Use `string` where the templates write `keyword`, also as the `base_type` of a value type the property references. `binary` and `vector` cannot be stored.
+3. **Show the model once, in plain words**: the things, what is kept about each, what tells records apart, how they are connected. No IDs, types or file names. After the user agrees, validate and push without further questions.
+4. **Enter the first records** when the user has some. Show them and get a yes, then write each to its Dataset (the `id` in the push answer's `datasets`), with property names as keys. The record's key is its document ID, so that writing it again changes the record and does not add a second one; for a key with characters other than letters, digits, `-` and `_`, use its SHA-256.
+
+```bash
+openbkn bkn push <dir> --new-datasets
+openbkn vega resource document-upsert <dataset-id> V-001 --data '{"visit_no":"V-001","customer_no":"C-01","visited_on":"2026-01-15"}'
+openbkn bkn cypher <kn-id> --query 'MATCH (v:visit) RETURN v.visit_no, v.visited_on LIMIT 10'
+```
+
+Object types with a table and without one can be in the same package: the first keep their `### Data Source`, the others get a Dataset. Event classes (`kinds: [event]`) are left out, because the platform keeps their data.
+
 ## Directory layout
 
 Do not hand-write a `CHECKSUM`, and delete it when you copy the example and change its files: a stale one only makes push warn, but a package with object metrics is refused. `openbkn bkn pull` writes a fresh one.
@@ -109,7 +130,7 @@ Do not hand-write a `CHECKSUM`, and delete it when you copy the example and chan
 11. **Add root `SKILL.md` in the BKN directory** — same folder as `network.bkn` (this is **not** the create-bkn skill file); agent-facing guide for that network (see [Delivered BKN: root SKILL.md](#delivered-bkn-root-skillmd))
 12. **Review (MUST)** — cross-check [Validation checklist](#validation-checklist) and [Business rules placement](#business-rules-placement); fix IDs, cross-refs, headings
 13. **Validate (MUST)** — `openbkn bkn validate <dir>` (see [Validation](#validation))
-14. **Import** (optional) — `openbkn bkn push <dir>`
+14. **Import** (optional) — `openbkn bkn push <dir>`, with `--new-datasets` when an object type has no table (see [Things without a table](#things-without-a-table))
 
 ## Import (openbkn CLI)
 
@@ -122,9 +143,14 @@ Requires the `openbkn` CLI from `@openbkn/bkn-sdk` (`npm install -g @openbkn/bkn
 - **Logic properties** — a logic property is one read-only Cypher statement (`Type` and `Source Type` = `cypher`, a `**Statement**` label and one fenced `cypher` block that starts from the current instance by primary key and returns one scalar column, at most one row). The `tool` source is retired in every edition.
 - **Object Metric V1 (Professional)** — discover the public definition with `openbkn bkn object-metric schema --json` and `example atomic --json` (or `derived` / `composite`). For a published aggregate across object instances, create a separate draft with `openbkn bkn object-metric create <kn-id> --body-file <definition.json>` or SDK `kn.objectMetricCreate`. Run `validate-saved` and `publish` with the same `--metric-version`. For a calculation on one object instance, use a Cypher logic property. Define few metrics: one for each number the business follows (revenue, number of orders, conversion rate), not a sum or average for every numeric column, and no copies per dimension, period or filter, which are chosen in the query.
 - **Tools** — every toolbox or MCP tool an action references must exist on the target platform, or push fails listing the missing tools. To import the model without them, push with `--binding-policy detach` and bind the tools on the platform afterwards.
+- **Pushing again** — an object type written without `### Data Source` keeps the data it is bound to. `--binding-policy detach` clears the binding, and so does `--import-mode replace` without `--new-datasets`: the records stay, but no object type shows them.
+- **New Datasets** — `--new-datasets` checks all object types before it creates anything and lists every problem at once: correct the files and push again. When the push fails, the network is not saved and the new Datasets are removed. Three answers need more than a correction:
+  - A Dataset of that name exists already, often because the network was deleted and its data was kept. Ask the user whether to go on with the old records or to start empty. Old records: put the Dataset's ID (`openbkn vega resource list --name <name> --type dataset`) into `### Data Source` and fill in `Mapped Field`. Start empty: name the new Dataset in a `### Data Source` row with an empty `ID`.
+  - 403 for creating a data catalog: ask an administrator for the permission, or pass `--catalog-id` with a catalog the user may manage. Do not pick one from the catalog list yourself: some are the platform's own.
+  - 409 "proxy synchronization must finish": the push before is still being applied. Wait a few seconds and push again.
 
 ```bash
-openbkn bkn push <dir> [--branch main] [--binding-policy detach]
+openbkn bkn push <dir> [--branch main] [--new-datasets] [--binding-policy detach]
 ```
 
 Export: `openbkn bkn pull <kn-id> [<dir>]`. More subcommands: `openbkn bkn --help` (see the openbkn skill if loaded).
@@ -184,6 +210,7 @@ Rules must sit in spec-defined places so import persists them. Full wording: [re
 - [ ] Every `.bkn` has valid YAML frontmatter (`type`, `id`, `name`) and no fields outside the spec
 - [ ] Files live under folders matching `type` (`value_types/`, `object_types/`, …); filename = `{id}.bkn`; `## {Prefix}: {name}` matches `name`
 - [ ] Every table was checked on its data for things inside its rows; each object type completes the sentence "one instance is one …"; one bound to a view has a key that is unique in the view and a relation from the row it came from; no two object types share a key unless their rows record different things
+- [ ] An object type without a table has no `### Data Source`, has a primary key, and its property names and types can be stored (see [Things without a table](#things-without-a-table)); the push uses `--new-datasets`
 - [ ] Object types whose rows record something that happened or was measured are in the concept group `event`
 - [ ] Relations, actions, concept groups, `value_type`, `fallback_for` and `replaced_by` reference ids defined in the package
 - [ ] `Semantic` values fit the property `Type` and appear at most once per definition; `end_time` has an `event_time`; `latitude` / `longitude` come in pairs
