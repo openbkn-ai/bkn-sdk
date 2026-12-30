@@ -10,6 +10,7 @@ description: >-
   Conversation / Interaction / Operation、
   诊断、scan、eval-set 构建、schema 校验）、
   站内通知（我的通知列表、未读数、已读/删除/回收站）、
+  知识网络评测、
   以及运营面（`openbkn admin`：组织/用户/角色 CRUD、行过滤策略、审计、模型管理）与认证
   （token + OAuth 密码/浏览器）。
   当用户提到：知识网络 / 知识图谱 / 对象类 / 关系 / 行动 / 指标 metric /
@@ -18,7 +19,7 @@ description: >-
   toolbox / 工具箱 / tool / api / OpenAPI 工具 / 函数工具 / function /
   sandbox / 沙箱 / 沙箱函数 / 生成函数代码 /
   trace / 证据链 / diagnose /
-  eval-set / Vega / Catalog / 数据源 / 组织 / 用户 / 角色 / 审计 audit /
+  eval-set / 评测 / eval / 评测规则 / Vega / Catalog / 数据源 / 组织 / 用户 / 角色 / 审计 audit /
   AppKey / api-key / bak_ 凭据 / 签发 key / 撤销 key / 站内通知 / 通知 / notification /
   未读 / 铃铛 / MCP Server / mcp /
   Cypher / 挂载能力 / capability attach / Context Loader / 检索 / vega sql /
@@ -99,6 +100,7 @@ openbkn auth status | whoami | token | list | use <url> | switch <url> <user> | 
 | `api` | **[专业版]** 已注册的 OpenAPI 工具（`--type openapi` 箱子） | `import <spec> --toolbox <id>`（JSON/YAML，`failure_count` 非零则非零退出）/`list`/`get`/`update`/`delete`、`enable`/`disable`、`debug`/`execute`。流程 import → enable → `toolbox publish` → execute |
 | `tool` | **[专业版]** 类型无关的高级入口（兼容旧自动化） | `create <file> --toolbox <id> [--type openapi]`/`upload <spec>`/`list`/`get`/`update`/`delete`、`enable`/`disable`、`execute`/`debug`；新流程优先用 `function` / `api` |
 | `trace` | BKN Trace | `get`、`search`、`diagnose <conv> [--llm]`（符号规则 + LLM rubric + synthesizer）、`scan <conv,…>`、`eval-set build <queries>`、`schema validate <file>` |
+| `eval` | **[专业版]** 知识网络评测 | `capabilities`/`rules`/`resources`、`match-rule`/`update-rules`（改规则库）、`preview-rules`/`save-rules`（由规则生成用例）、`create-suite`、`preview-run`/`start-run`、`list-runs`/`get-run`/`run-cases` |
 | `admin` | 运营 | `org/user/role …` CRUD + `reset-password`、`row-filter get/apply/delete/explain`（**[企业版]** 行过滤策略）、`role create/update/delete/grant-perm/revoke-perm`（**[专业版]** 自定义角色写入与角色权限）、`license show/import/receipt/activate/remove/fingerprint`（集群授权）、`audit list`、`llm/small-model …`、`auth …`、`config`、`call` |
 | `call`（别名 `curl`） | 通用 API 透传 | `call <url> [-X POST] [-d '<json>']` |
 
@@ -142,6 +144,7 @@ openbkn auth status | whoami | token | list | use <url> | switch <url> <user> | 
 | Sandbox / Function（代码→函数工具） | [function.md](references/function.md) |
 | Python 里读知识网络（bkn-osdk） | [osdk.md](references/osdk.md) |
 | BKN Trace（diagnose / eval-set） | [trace.md](references/trace.md) |
+| 知识网络评测（规则库 / Suite / 运行） | [eval.md](references/eval.md) |
 | 运营（org/user/role/row-filter/audit） | [admin.md](references/admin.md) |
 | 通用 API 透传 | [call.md](references/call.md) |
 
