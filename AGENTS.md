@@ -117,6 +117,13 @@ When you add a command, it is not done until:
   live deploy to refresh `src/help/returns.json`. READ means "changes nothing on the
   platform"; a command that writes to the local filesystem goes in its blacklist.
 
+Everything the platform documents for modelling a knowledge network (concept model,
+dynamic model, business rules and terms) must have a command, whoever wrote the platform
+feature. `test/unit/modelling-contract.test.ts` holds this against a snapshot of the
+documents and fails on every version bump until the snapshot is taken again from
+`origin/main` of bkn-foundry and openbkn-ee with `scripts/capture-modelling-contract.mjs`.
+Cover what it reports; exclude only with a reason. Never edit the snapshot by hand.
+
 `openbkn describe [path] [--json] [--depth n] [--probe]` is the machine-readable view
 of all of it. Check your work by reading it, not by reading the source.
 

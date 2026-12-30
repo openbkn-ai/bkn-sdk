@@ -13,6 +13,8 @@ import { groupChildren, guide } from "../help/grouped-help.js";
 import { DEFAULT_LIST_LIMIT } from "../types.js";
 import { InputError } from "../utils/errors.js";
 import { printJson } from "../utils/output.js";
+import { draftFlags, draftFromText, draftRequest, textFlags } from "./_drafting.js";
+import { leaf } from "./_leaf.js";
 import {
   clientFrom,
   csv,
@@ -231,6 +233,38 @@ export function businessTermCommand(): Command {
       if (total.failed > 0) process.exitCode = 1;
     });
 
+  leaf(
+    command,
+    "RUN",
+    "suggest <kn-id> <term>",
+    "Let a model propose a definition and spellings of one term; saves nothing",
+    draftFlags,
+    (kn, o, knId, term) =>
+      kn
+        .drafting(knId)
+        .businessKnowledge({ ...draftRequest("suggest_term", o), terms: [{ term }] }),
+  );
+  leaf(
+    command,
+    "RUN",
+    "extract <kn-id>",
+    "Let a model find terms in a text; saves nothing",
+    [...textFlags, ...draftFlags],
+    (kn, o, knId) => kn.drafting(knId).businessKnowledge(draftFromText("extract_terms", o)),
+  );
+  leaf(
+    command,
+    "RUN",
+    "define <kn-id> <terms>",
+    "Let a model write definitions of up to 50 terms (comma-joined); saves nothing",
+    draftFlags,
+    (kn, o, knId, terms) =>
+      kn.drafting(knId).businessKnowledge({
+        ...draftRequest("define_terms", o),
+        terms: (csv(terms) ?? []).map((term) => ({ term })),
+      }),
+  );
+
   groupChildren(command, {
     READ: ["list", "lookup", "changes"],
     WRITE: ["create", "update", "delete", "confirm", "disable", "enable", "import"],
@@ -244,6 +278,11 @@ export function businessTermCommand(): Command {
   Agents receive the active terms that match a question. A term belongs to the
   network, not to a version: a change takes effect when it is saved, without a
   publish. Candidates wait for confirm.
+
+  FROM A DOCUMENT TO TERMS
+  extract, suggest and define let a model propose terms, spellings and definitions.
+  They save nothing: check the proposal, then create or import it. They need a chat
+  model on the platform and a user account, not an app key.
 
   IMPORT
   Each entry of the array is

@@ -165,7 +165,7 @@ describe("openbkn bkn capability list", () => {
 
   it("refuses an unknown --type", async () => {
     await expect(run("bkn", "capability", "list", "kn-a", "--type", "tool")).rejects.toThrow(
-      "--type must be one of skill, function, mcp_tool",
+      "--type must be one of: skill | function | mcp_tool | knowledge_base",
     );
     expect(capabilityList).not.toHaveBeenCalled();
   });

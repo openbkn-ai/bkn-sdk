@@ -462,7 +462,16 @@ export type {
 } from "./api/workshop.js";
 export type * from "./api/business-rules.js";
 export type * from "./api/business-terms.js";
-export type { ActionTypeList, KnReadOptions } from "./api/knowledge-networks.js";
+export type { ActionTypeList } from "./api/knowledge-networks.js";
+export type { DraftWriteOptions, KnReadOptions } from "./api/bkn-backend.js";
+export type * from "./api/kn-modelling.js";
+export { DraftRunError } from "./api/kn-drafting.js";
+export type {
+  BusinessKnowledgeDraftRequest,
+  DraftResult,
+  HandlingInputsDraftRequest,
+  MetricDraftRequest,
+} from "./api/kn-drafting.js";
 
 export type * from "./api/object-metric-definition.js";
 export {

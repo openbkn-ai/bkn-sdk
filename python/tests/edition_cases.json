@@ -584,6 +584,34 @@
     "expect": null
   },
   {
+    "name": "action trial on community",
+    "method": "POST",
+    "path": "/api/ontology-query/v1/knowledge-networks/kn1/action-trial",
+    "status": 404,
+    "body": "{\"error\": \"not found\"}",
+    "edition": "community",
+    "expect": {
+      "feature": "Action types",
+      "required": "professional",
+      "current": "community",
+      "message": "Action types require the Professional edition; this platform is Community."
+    }
+  },
+  {
+    "name": "rule drafting on community",
+    "method": "POST",
+    "path": "/api/bkn-agent/v1/business-knowledge/executions",
+    "status": 404,
+    "body": "{\"error\": \"not found\"}",
+    "edition": "community",
+    "expect": {
+      "feature": "Business rules",
+      "required": "professional",
+      "current": "community",
+      "message": "Business rules require the Professional edition; this platform is Community."
+    }
+  },
+  {
     "name": "a 500 is never an edition",
     "method": "GET",
     "path": "/api/bkn-backend/v1/knowledge-networks/kn1/action-types",

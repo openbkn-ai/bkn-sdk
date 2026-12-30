@@ -87,7 +87,7 @@ openbkn auth status | whoami | token | list | use <url> | switch <url> <user> | 
 | `config` | 平台 CLI 配置 | `config show` / `config set <key> <value>` |
 | `appkey` | 用户自助签发的 AppKey（`bak_` 长期凭据，仅 Context Loader 可用） | `list`、`create --name <s> [--expire-days <n> \| --expires-at <rfc3339> \| --never-expire]`（明文 `key` **只返回一次**）、`regenerate <id>`（轮换：同 id 出新 key，旧 key 立即失效）、`revoke <id>`、`admin list [--owner-id]`/`admin revoke <id>` |
 | `notification`（别名 `notify`） | 当前用户自己的站内通知（Studio 铃铛背后的列表，平台 0.3.0 起） | `list [--filter all\|unread\|trash] [--q] [--source] [--limit] [--cursor]`、`summary`（未看/未读数）、`seen <until-id>`、`read <ids...>`/`read --all [--until-id]`、`unread`/`delete`/`restore <ids...>`、`purge <ids...>`/`purge --all --yes`（永久删除）；写操作返回 `{updated}`，重复执行无害 |
-| `bkn` | 知识网络 + Schema + 查询 + 本地包 | `list`/`get`/`search`/`stats`/`export`、`object-type/relation-type list/get/create/update/delete`、`concept-group …`、**[专业版]** `action-type …`（list/get/create/update/delete/query/execute）、`object-metric …`、`capability list/attach/detach`、`action-log/action-schedule …`、`business-rule …`（业务规则：增删改查、关联对象类/行动类、历史与恢复）、`business-term …`（术语表：增删改查、确认/停用、批量导入）、`subgraph`、`relation-type-paths`、`resources`、`push <dir>`/`pull <kn> [dir]`、`validate <dir>`、`create-from-catalog <catalog> --name … --pk-map t:col` |
+| `bkn` | 知识网络 + Schema + 查询 + 本地包 | `list`/`get`/`search`/`stats`/`export`、概念模型 `object-type`/`relation-type`/`value-type`/`risk-type`/`concept-group …`（增删改查、按条件搜索、平台校验、样例数据）、`check`/`diff`/`overview-graph`、**[专业版]** 动力模型 `action-type …`（增删改查、试算、执行）、`action-log`/`action-schedule …`、`event …`（事件查看、上报、处理）、`object-metric …`、`capability list/attach/detach`、`version …`（草稿、发布、启用版本）、`business-rule …`（业务规则：增删改查、关联对象类/行动类、历史与恢复、AI 起草）、`business-term …`（术语表：增删改查、确认/停用、批量导入、AI 起草）、`subgraph`、`relation-type-paths`、`resources`、`push <dir>`/`pull <kn> [dir]`、`validate <dir>`、`create-from-catalog <catalog> --name … --pk-map t:col` |
 | `resource` | Vega-backend 资源 | `list`/`get`/`find --name`/`query`/`delete` |
 | `vega` | Catalog + 资源 + 索引构建 + SQL | `catalog list/get/stats`、`catalog resources`、`resource create/update/delete/build`、`build-task list/get/start/stop/delete`、`connector-type list/get`、`index-capabilities`、`sql --query "<sql>"`（直连 MySQL/PG/OpenSearch，SQL 用 `{{resource-id}}` 占位） |
 | `context` | Context Loader（MCP 检索） | `info`/`tools <kn>`、`kn-detail`/`object-types`/`relation-types`、`search-schema <kn> "<q>"`、`query-object-instance`/`query-instance-subgraph`/`explore-subgraph`/`get-logic-properties`、**[专业版]** `query-metric`/`get-action-info --args '<json>'`、`run-cypher --query`、`search-capabilities`、`tool-call <kn> <tool> --args`、`conversation [--forget]`。第三方 Agent 业务问答用 MCP `bkn_start_interaction`/`bkn_finish_interaction`；CLI 未带受管上下文时自己开一次托管会话并记住 |
@@ -113,7 +113,7 @@ openbkn auth status | whoami | token | list | use <url> | switch <url> <user> | 
 
 **本 CLI 暂未覆盖的平台能力**（别猜命令，直接用 `openbkn call` 打原始接口）：
 
-- Agent 运行时 `bkn-agent`（`/api/bkn-agent/v1/agents`、`/chat`、`/run`、`/tasks`、`/prompts`）
+- Agent 运行时 `bkn-agent`（`/api/bkn-agent/v1/agents`、`/chat`、`/run`、`/tasks`、`/prompts`）；规则、术语、指标和处理输入的起草已有命令，见 [bkn.md](references/bkn.md)
 - 执行工厂 MCP 的写入、Market 与调用面（`/api/agent-operator-integration/v1/mcp`）
 - Skill 索引构建任务（`/api/agent-operator-integration/v1/skills/index/build`）
 - `openbkn call /api/<service>/v1/... [-X POST] [-d '<json>']` 会自动注入认证头
