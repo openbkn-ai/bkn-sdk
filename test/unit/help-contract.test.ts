@@ -140,6 +140,8 @@ describe("edition tags", () => {
     "bkn capability",
     "bkn version",
     "bkn event",
+    "bkn business-rule",
+    "bkn business-term",
     "bkn object-metric",
     "vega resource preview",
   ];

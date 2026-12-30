@@ -48,6 +48,8 @@ describe("professionalFeature", () => {
     ["/api/ontology-query/v1/knowledge-networks/k1/action-executions/e", "Action executions"],
     ["/api/bkn-backend/v1/knowledge-networks/k1/capabilities", "Capability mounts"],
     ["/api/bkn-backend/v1/knowledge-networks/k1/object-metrics/m/versions", "Object metrics"],
+    ["/api/bkn-backend/v1/knowledge-networks/k1/business-rules/r/links", "Business rules"],
+    ["/api/bkn-backend/v1/knowledge-networks/k1/business-terms", "Business terms"],
   ])("%s -> %s", (path, feature) => expect(professionalFeature(path)).toBe(feature));
 
   it("leaves Community routes alone", () => {
