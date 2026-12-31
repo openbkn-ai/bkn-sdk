@@ -44,7 +44,7 @@ Use `object-metric create <kn-id> --body-file <definition.json>` or SDK `kn.obje
 
 **对象类的数据**：包里没写 `Data Source` 的对象类，保留平台上已有的绑定；`--binding-policy detach`、不带 `--new-datasets` 的 `replace` 会清空绑定，数据还在，但对象类查不到。
 
-加 `--new-datasets` 时，平台为还没有数据的对象类各建一个 Dataset 并完成绑定，不用先建表，也不用填映射。结果里的 `datasets` 列出每个对象类对应的 Dataset（`id`）和目录，之后就能写入数据：`vega resource document-upsert <Dataset 的 id> <主键值> --data '{"属性名":"值"}'`。写入前把内容给用户确认。对象类的写法和报错处理见 create-bkn 技能的「Things without a table」和「Import」。推送后 stderr 提示 `this platform cannot create Datasets on push`，表示平台版本不支持，需要升级。
+用户要在平台上存数据、又没有数据表时，加 `--new-datasets`：平台为包里每个还没有数据的对象类各建一个 Dataset 并完成绑定，不用先建表，也不用填映射。它不能只挑几个对象类；只建模，或者数据以后来自其他系统时，不要加。结果里的 `datasets` 列出每个对象类对应的 Dataset（`id`）和目录，之后就能写入数据：`vega resource document-upsert <Dataset 的 id> <主键值> --data '{"属性名":"值"}'`。写入前把内容给用户确认。对象类的写法和报错处理见 create-bkn 技能的「Things without a table」和「Import」。推送后 stderr 提示 `this platform cannot create Datasets on push`，表示平台版本不支持，需要升级。
 
 **Editing the draft of a versioned network** (`version state <kn>` shows whether it is versioned and the draft revision): read with `--kn-version draft`, write with `--branch draft`. An update passes the `revision` of the definition as `--if-match`; an import, or a delete of several definitions, passes the draft revision as `--expected-draft-revision`. A missing one gets 428, a stale one 409: read again, do not guess. Nothing in the draft reaches agents until `version publish`. A write without `--branch draft` is published at once, so ask the user which one is meant; while the draft has unpublished changes it gets 409.
 

@@ -82,6 +82,8 @@ openbkn vega resource create --json --catalog-id <catalog-id> --name v_patient -
 
 When the user describes what they want to keep (customers, visits, purchase orders) and no table holds it, the platform creates the storage: `openbkn bkn push <dir> --new-datasets` makes one Dataset per object type, with a field for each data property, and binds it. The user never creates a table, looks up an ID or maps a field.
 
+Use `--new-datasets` only when the user wants the records kept on the platform. When they only want the model, or the data will come from another system later, push without it: the object types then have no data, which is fine. If it is not clear, ask where the records are to be kept. The option covers every object type in the package that has no data and cannot leave one out: when some are only modelled, say so in step 3, because they get an empty Dataset too.
+
 1. **Ask only about the business**: what one record is, what tells two records apart, what is kept about it, which values a status can take. Decide IDs, types, keys, catalogs and file names yourself, and state an assumption instead of asking when the answer is likely.
 2. **Write the object type without `### Data Source` and without the `Mapped Field` column.** The rest is as usual, with these limits, because every data property becomes a field:
    - `Primary Keys` is required. When nothing in the business tells records apart, add a number such as `visit_no`.
@@ -130,7 +132,7 @@ Do not hand-write a `CHECKSUM`, and delete it when you copy the example and chan
 11. **Add root `SKILL.md` in the BKN directory** — same folder as `network.bkn` (this is **not** the create-bkn skill file); agent-facing guide for that network (see [Delivered BKN: root SKILL.md](#delivered-bkn-root-skillmd))
 12. **Review (MUST)** — cross-check [Validation checklist](#validation-checklist) and [Business rules placement](#business-rules-placement); fix IDs, cross-refs, headings
 13. **Validate (MUST)** — `openbkn bkn validate <dir>` (see [Validation](#validation))
-14. **Import** (optional) — `openbkn bkn push <dir>`, with `--new-datasets` when an object type has no table (see [Things without a table](#things-without-a-table))
+14. **Import** (optional) — `openbkn bkn push <dir>`, with `--new-datasets` when the user wants records kept on the platform (see [Things without a table](#things-without-a-table))
 
 ## Import (openbkn CLI)
 
@@ -210,7 +212,7 @@ Rules must sit in spec-defined places so import persists them. Full wording: [re
 - [ ] Every `.bkn` has valid YAML frontmatter (`type`, `id`, `name`) and no fields outside the spec
 - [ ] Files live under folders matching `type` (`value_types/`, `object_types/`, …); filename = `{id}.bkn`; `## {Prefix}: {name}` matches `name`
 - [ ] Every table was checked on its data for things inside its rows; each object type completes the sentence "one instance is one …"; one bound to a view has a key that is unique in the view and a relation from the row it came from; no two object types share a key unless their rows record different things
-- [ ] An object type without a table has no `### Data Source`, has a primary key, and its property names and types can be stored (see [Things without a table](#things-without-a-table)); the push uses `--new-datasets`
+- [ ] An object type without a table has no `### Data Source`; when its records are to be kept on the platform, it has a primary key, its property names and types can be stored, and the push uses `--new-datasets` (see [Things without a table](#things-without-a-table))
 - [ ] Object types whose rows record something that happened or was measured are in the concept group `event`
 - [ ] Relations, actions, concept groups, `value_type`, `fallback_for` and `replaced_by` reference ids defined in the package
 - [ ] `Semantic` values fit the property `Type` and appear at most once per definition; `end_time` has an `event_time`; `latitude` / `longitude` come in pairs
