@@ -75,7 +75,11 @@ export function markVersionCompatibleForTest(ctx: RequestContext): void {
 
 /** Thrown before a business request when an unstable-platform version cannot be trusted. */
 export class VersionCompatibilityError extends Error {
-  constructor(message: string) {
+  constructor(
+    message: string,
+    /** The platform's base version, when it is known and not this SDK's. */
+    readonly platformVersion?: string,
+  ) {
     super(message);
     this.name = "VersionCompatibilityError";
   }
@@ -130,6 +134,7 @@ async function checkCompatibility(ctx: RequestContext): Promise<void> {
   if (!compatible(sdkVersion, serverVersion)) {
     throw new VersionCompatibilityError(
       mismatchMessage(sdkVersion, serverVersion, stateFor(ctx).mode),
+      baseVersion(serverVersion),
     );
   }
 

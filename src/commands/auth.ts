@@ -98,6 +98,92 @@ function renderSessions(items: auth.PlatformListItem[]): string {
   return lines.join("\n") || "(no saved sessions)";
 }
 
+/** How a person signs in; in the browser without any of these. */
+interface SignInOptions {
+  username?: string;
+  password?: string;
+  clientId?: string;
+  device?: boolean;
+  audience?: string;
+  /** Seconds to wait for the approval. */
+  timeout?: number;
+  browser?: boolean;
+}
+
+/** Sign in to a platform and save the session. `g` are the command's global options. */
+export async function signIn(
+  url: string,
+  opts: SignInOptions,
+  g: Record<string, unknown> & { insecure?: boolean },
+): Promise<ReturnType<typeof auth.attachToken>> {
+  // All flows ride the device_code grant (the only seeded user client):
+  //  --device      → print the URL/code; approve on any machine (headless).
+  //  -u/-p         → CLI drives login/consent with the credentials (CI).
+  //  default       → open the browser; user signs in + approves there.
+  let tokens: Awaited<ReturnType<typeof deviceLogin>>;
+  let account: string | undefined;
+  const audience = opts.audience ?? "bkn-safe";
+  const timeoutMs = (opts.timeout ?? 120) * 1000;
+  try {
+    if (opts.username || opts.password) {
+      const username = opts.username ?? (await promptLine("Username: "));
+      account = username;
+      const password = opts.password ?? (await promptLine("Password: ", true));
+      tokens = await credentialDeviceLogin(url, username, password, {
+        clientId: opts.clientId,
+        audience,
+        timeoutMs,
+        insecure: g.insecure,
+      });
+    } else {
+      // Open the browser unless asked not to (--device / --no-browser) or
+      // there's none to open (headless server). On a headless box we just
+      // print the URL/code — approve it on any machine with a browser.
+      const headless = isHeadless();
+      const openInBrowser = !opts.device && opts.browser !== false && !headless;
+      tokens = await deviceLogin(url, {
+        clientId: opts.clientId,
+        audience,
+        timeoutMs,
+        insecure: g.insecure,
+        onPrompt: ({ userCode, verificationUri, verificationUriComplete }) => {
+          const target = verificationUriComplete ?? verificationUri;
+          process.stderr.write(
+            `\nOpen this URL to sign in and authorize:\n  ${target}\nUser code: ${userCode}\n`,
+          );
+          if (openInBrowser) openBrowser(target);
+          else if (headless && !opts.device && opts.browser !== false)
+            process.stderr.write("(headless — approve on any machine with a browser)\n");
+          process.stderr.write("Waiting for authorization…\n");
+        },
+      });
+    }
+  } catch (e) {
+    // No device-auth endpoint → the platform has no auth stack (no bkn-safe).
+    // Unauthenticated sessions are not supported: the platform needs bkn-safe.
+    if (e instanceof Error && /Device auth failed \(404\)/.test(e.message)) {
+      throw new InputError(
+        `No auth endpoint on ${url} — the platform has no bkn-safe auth stack. Deploy bkn-safe, or log in elsewhere and pass the token with \`--token\`.`,
+      );
+    }
+    throw e;
+  }
+  const authenticatedContext = loginContext(url, tokens.accessToken, g.insecure, g);
+  await verifyLoginPlatform(authenticatedContext);
+  // For browser/device logins (no -u), look the account name up so the
+  // session list shows a name, not a UUID.
+  if (!account) {
+    account = await resolveAccount(authenticatedContext, tokens.idToken);
+  }
+  return auth.attachToken(url, tokens.accessToken, {
+    refreshToken: tokens.refreshToken,
+    idToken: tokens.idToken,
+    expiresAt: tokens.expiresAt,
+    username: account,
+    insecure: g.insecure,
+  });
+}
+
 /** Register the auth leaves onto a parent (shared by top-level `auth` + `admin auth`). */
 export function registerAuthLeaves(cmd: Command): void {
   cmd
@@ -133,72 +219,7 @@ export function registerAuthLeaves(cmd: Command): void {
         report(auth.attachToken(url, token, { insecure: g.insecure }));
         return;
       }
-      // All flows ride the device_code grant (the only seeded user client):
-      //  --device      → print the URL/code; approve on any machine (headless).
-      //  -u/-p         → CLI drives login/consent with the credentials (CI).
-      //  default       → open the browser; user signs in + approves there.
-      let tokens: Awaited<ReturnType<typeof deviceLogin>>;
-      let account: string | undefined;
-      try {
-        if (opts.username || opts.password) {
-          const username = opts.username ?? (await promptLine("Username: "));
-          account = username;
-          const password = opts.password ?? (await promptLine("Password: ", true));
-          tokens = await credentialDeviceLogin(url, username, password, {
-            clientId: opts.clientId,
-            audience: opts.audience,
-            timeoutMs: opts.timeout * 1000,
-            insecure: g.insecure,
-          });
-        } else {
-          // Open the browser unless asked not to (--device / --no-browser) or
-          // there's none to open (headless server). On a headless box we just
-          // print the URL/code — approve it on any machine with a browser.
-          const headless = isHeadless();
-          const openInBrowser = !opts.device && opts.browser !== false && !headless;
-          tokens = await deviceLogin(url, {
-            clientId: opts.clientId,
-            audience: opts.audience,
-            timeoutMs: opts.timeout * 1000,
-            insecure: g.insecure,
-            onPrompt: ({ userCode, verificationUri, verificationUriComplete }) => {
-              const target = verificationUriComplete ?? verificationUri;
-              process.stderr.write(
-                `\nOpen this URL to sign in and authorize:\n  ${target}\nUser code: ${userCode}\n`,
-              );
-              if (openInBrowser) openBrowser(target);
-              else if (headless && !opts.device && opts.browser !== false)
-                process.stderr.write("(headless — approve on any machine with a browser)\n");
-              process.stderr.write("Waiting for authorization…\n");
-            },
-          });
-        }
-      } catch (e) {
-        // No device-auth endpoint → the platform has no auth stack (no bkn-safe).
-        // Unauthenticated sessions are not supported: the platform needs bkn-safe.
-        if (e instanceof Error && /Device auth failed \(404\)/.test(e.message)) {
-          throw new InputError(
-            `No auth endpoint on ${url} — the platform has no bkn-safe auth stack. Deploy bkn-safe, or log in elsewhere and pass the token with \`--token\`.`,
-          );
-        }
-        throw e;
-      }
-      const authenticatedContext = loginContext(url, tokens.accessToken, g.insecure, g);
-      await verifyLoginPlatform(authenticatedContext);
-      // For browser/device logins (no -u), look the account name up so the
-      // session list shows a name, not a UUID.
-      if (!account) {
-        account = await resolveAccount(authenticatedContext, tokens.idToken);
-      }
-      report(
-        auth.attachToken(url, tokens.accessToken, {
-          refreshToken: tokens.refreshToken,
-          idToken: tokens.idToken,
-          expiresAt: tokens.expiresAt,
-          username: account,
-          insecure: g.insecure,
-        }),
-      );
+      report(await signIn(url, opts, g));
     });
 
   cmd

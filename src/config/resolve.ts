@@ -7,7 +7,14 @@ import { createTraceContext } from "../trace-context.js";
 import type { ClientOptions, RefreshableTokens, RequestContext } from "../types.js";
 import { baseUrlForDisplay, trimTrailingSlashes } from "../utils/base-url.js";
 import { InputError } from "../utils/errors.js";
-import { activePlatform, activeUserId, findUserId, readToken, usersOfPlatform } from "./store.js";
+import {
+  type TokenConfig,
+  activePlatform,
+  activeUserId,
+  findUserId,
+  readToken,
+  usersOfPlatform,
+} from "./store.js";
 
 /**
  * Resolve a full RequestContext from explicit options → env → store.
@@ -44,6 +51,47 @@ function appRefresh(opts: ClientOptions, tokens: RefreshableTokens): RequestCont
       opts.onTokenRefresh?.(next);
     },
   };
+}
+
+/** The refresh wiring for a saved login: a renewed token goes back into the store. */
+function storedRefresh(
+  baseUrl: string,
+  userId: string,
+  stored: TokenConfig,
+  insecure: boolean,
+): RequestContext["refresh"] {
+  if (!stored.refreshToken) return undefined;
+  return {
+    refreshToken: stored.refreshToken,
+    ...(stored.expiresAt ? { expiresAt: stored.expiresAt } : {}),
+    renew: (used: string) => renewSavedLogin(baseUrl, userId, used, insecure),
+  };
+}
+
+/**
+ * A context from one saved login, whatever `BKN_TOKEN` or `BKN_USER` say:
+ * what a client starts by itself later must not depend on a shell's variables.
+ * Undefined when nobody of that id is signed in.
+ */
+export function savedContext(
+  baseUrl: string,
+  userId: string,
+  opts: Pick<ClientOptions, "insecure" | "retry" | "onRetry"> = {},
+): RequestContext | undefined {
+  const stored = readToken(baseUrl, userId);
+  if (!stored) return undefined;
+  const insecure = opts.insecure || (stored.tlsInsecure ?? false);
+  const refresh = storedRefresh(baseUrl, userId, stored, insecure);
+  const ctx: RequestContext = {
+    baseUrl,
+    token: stored.accessToken,
+    insecure,
+    ...(refresh ? { refresh } : {}),
+    ...(opts.retry === false ? { retry: false } : {}),
+    ...(opts.onRetry ? { onRetry: opts.onRetry } : {}),
+  };
+  configureVersionCheck(ctx, "cli");
+  return ctx;
 }
 
 export function resolveContext(opts: ClientOptions = {}): RequestContext {
@@ -86,12 +134,8 @@ export function resolveContext(opts: ClientOptions = {}): RequestContext {
   // Auto-refresh only for stored credentials with a refresh token (not --token/env).
   const refresh = appTokens
     ? appRefresh(opts, appTokens)
-    : !explicit && userId && stored?.refreshToken
-      ? {
-          refreshToken: stored.refreshToken,
-          ...(stored.expiresAt ? { expiresAt: stored.expiresAt } : {}),
-          renew: (used: string) => renewSavedLogin(normalized, userId, used, insecure),
-        }
+    : !explicit && userId && stored
+      ? storedRefresh(normalized, userId, stored, insecure)
       : undefined;
 
   const ctx: RequestContext = {

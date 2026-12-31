@@ -14,6 +14,20 @@
     }
   },
   {
+    "name": "workshop apps on professional",
+    "method": "GET",
+    "path": "/api/workshop/v1/me/agent-entry",
+    "status": 404,
+    "body": "404 page not found",
+    "edition": "professional",
+    "expect": {
+      "feature": "Workshop apps",
+      "required": "enterprise",
+      "current": "professional",
+      "message": "Workshop apps require the Enterprise edition; this platform is Professional."
+    }
+  },
+  {
     "name": "eval list on community",
     "method": "GET",
     "path": "/api/bkn-backend/v1/knowledge-networks/kn1/evals",

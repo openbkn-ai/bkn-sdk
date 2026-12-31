@@ -452,11 +452,14 @@ export type {
   ConstructionAssistantStreamOptions,
 } from "./api/project-construction.js";
 export type {
+  AgentEntry,
   AnalysisInput,
   AnalysisKind,
   AnalysisList,
   AnalysisListOptions,
   AnalysisResult,
+  AppCard,
+  EntryApp,
   GraphAnalysis,
   UpdateAnalysisInput,
 } from "./api/workshop.js";

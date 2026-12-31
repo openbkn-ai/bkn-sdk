@@ -10,6 +10,7 @@ description: >-
   Conversation / Interaction / Operation、
   诊断、scan、eval-set 构建、schema 校验）、
   站内通知（我的通知列表、未读数、已读/删除/回收站）、
+  Workshop 应用（列出我的应用，把它们接进本机的 Agent）、
   知识网络评测、
   以及运营面（`openbkn admin`：组织/用户/角色 CRUD、行过滤策略、审计、模型管理）与认证
   （token + OAuth 密码/浏览器）。
@@ -21,7 +22,7 @@ description: >-
   trace / 证据链 / diagnose /
   eval-set / 评测 / eval / 评测规则 / Vega / Catalog / 数据源 / 组织 / 用户 / 角色 / 审计 audit /
   AppKey / api-key / bak_ 凭据 / 签发 key / 撤销 key / 站内通知 / 通知 / notification /
-  未读 / 铃铛 / MCP Server / mcp /
+  未读 / 铃铛 / 把我的 OpenBKN 应用接进来 / app connect / MCP Server / mcp /
   Cypher / 挂载能力 / capability attach / Context Loader / 检索 / vega sql /
   重试 / --no-retry 等意图时使用。
 allowed-tools: Bash(openbkn *), Bash(npx openbkn *)
@@ -91,6 +92,7 @@ openbkn auth status | whoami | token | list | use <url> | switch <url> <user> | 
 | `resource` | Vega-backend 资源 | `list`/`get`/`find --name`/`query`/`delete` |
 | `vega` | Catalog + 资源 + 索引构建 + SQL | `catalog list/get/stats`、`catalog resources`、`resource create/update/delete/build`、`build-task list/get/start/stop/delete`、`connector-type list/get`、`index-capabilities`、`sql --query "<sql>"`（直连 MySQL/PG/OpenSearch，SQL 用 `{{resource-id}}` 占位） |
 | `context` | Context Loader（MCP 检索） | `info`/`tools <kn>`、`kn-detail`/`object-types`/`relation-types`、`search-schema <kn> "<q>"`、`query-object-instance`/`query-instance-subgraph`/`explore-subgraph`/`get-logic-properties`、**[专业版]** `query-metric`/`get-action-info --args '<json>'`、`run-cypher --query`、`search-capabilities`、`tool-call <kn> <tool> --args`、`conversation [--forget]`。第三方 Agent 业务问答用 MCP `bkn_start_interaction`/`bkn_finish_interaction`；CLI 未带受管上下文时自己开一次托管会话并记住 |
+| `app` | **[企业版]** 我的 Workshop 应用，接进本机的 Agent（Claude Code / WorkBuddy / Codex，平台 0.3.1 起） | `connect [url] [--app <id>]… [--lang zh-CN\|en-US]`（需要时打开浏览器登录，写一份技能和一个连接，都叫 `openbkn-my-work`；重跑即更新）、`list`（管哪些事、几条待办、是否已接入）、`cards <app-id>`、`disconnect`（只取走自己写的）。**只有用户本人能在卡片里确认，没有代为确认的命令** |
 | `mcp` | **[专业版]** 已注册 MCP Server | `list`/`get`/`tools` 只读发现；不含 Market、登记、发布或调用 |
 | `model` | 模型工厂 | `llm/small list/get/add/edit/delete/test`、`llm chat <name\|id> -m "…" [--stream]`（id 自动解析成 name）、`small embeddings/rerank <name\|id>`（id 自动解析成 name）、`llm set-default/unset-default <id>`、`small set-default/unset-default <id>`、`small get-default [--type embedding\|reranker]` |
 | `skill` | **[专业版]** Skill 注册/市场/生命周期/沙箱执行 | `list`/`market`/`get`/`names <id...>`/`content`/`read-file`/`files [path] [--tree]`/`history`/`set-status`、`execute <id> --entry '<shell>'`、`register <dir>`/`download`/`install`、`update-metadata`/`update-package`、`republish`/`publish-history`；`content`/`read-file` 带 `--raw`（要正文而非对象存储 URL）；`content`/`read-file`/`files`/`download` 带 `--draft`（读草稿版而非已发布版） |
@@ -132,6 +134,7 @@ openbkn auth status | whoami | token | list | use <url> | switch <url> <user> | 
 | 认证 / 会话 / 多用户 | [auth.md](references/auth.md) |
 | AppKey 签发 / 撤销（`bak_`） | [appkey.md](references/appkey.md) |
 | 站内通知（我的通知） | [notification.md](references/notification.md) |
+| 我的 Workshop 应用，接进本机的 Agent | [app.md](references/app.md) |
 | 知识网络 + Schema + 业务规则/术语表 + 查询 + 建网 | [bkn.md](references/bkn.md) |
 | 模型工厂 | [model.md](references/model.md) |
 | Vega Catalog + 索引构建 | [vega.md](references/vega.md) |

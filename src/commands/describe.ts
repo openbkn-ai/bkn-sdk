@@ -61,6 +61,7 @@ const ID_SOURCES: Record<string, string> = {
   "ot-id": 'openbkn context search-schema <kn-id> "<q>"',
   "at-id": "openbkn bkn action-type list <kn-id>",
   "metric-id": "openbkn bkn object-metric list <kn-id> --status published",
+  "app-id": "openbkn app list",
   "skill-id": "openbkn skill list",
   "mcp-id": "openbkn mcp list",
   "box-id": "openbkn toolbox list",
