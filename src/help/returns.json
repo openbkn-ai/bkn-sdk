@@ -1,5 +1,5 @@
 {
-  "note": "Top-level keys observed on a live deploy, not a contract. Project reads were refreshed on 2026-12-27 and modelling reads were added on 2026-12-30. Regenerate with scripts/capture-returns.mjs.",
+  "note": "Top-level keys observed on a live deploy, not a contract. Project reads were refreshed on 2026-12-27 and modelling reads were added on 2026-12-30, app reads on 2026-12-31. Regenerate with scripts/capture-returns.mjs.",
   "observedAt": "2026-08-29",
   "commands": {
     "auth status": ["baseUrl", "expired", "hasToken", "userId", "username"],
@@ -265,6 +265,8 @@
       "transport"
     ],
     "context tools": ["tools"],
+    "app list": ["entries", "note"],
+    "app cards": ["entries"],
     "model llm list": ["count", "data"],
     "model llm get": [
       "max_model_len",

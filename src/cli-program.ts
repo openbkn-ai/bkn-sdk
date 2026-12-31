@@ -8,6 +8,7 @@
 import { Command } from "commander";
 import pkg from "../package.json" with { type: "json" };
 import { adminCommand } from "./commands/admin.js";
+import { appCommand } from "./commands/app.js";
 import { appkeyCommand } from "./commands/appkey.js";
 import { authCommand } from "./commands/auth.js";
 import { bknCommand } from "./commands/bkn.js";
@@ -84,6 +85,7 @@ export function buildProgram(): Command {
   program.addCommand(resourceCommand());
   program.addCommand(contextCommand());
   program.addCommand(modelCommand());
+  program.addCommand(appCommand());
   program.addCommand(skillCommand());
   program.addCommand(mcpCommand());
   program.addCommand(sandboxCommand());
@@ -131,8 +133,9 @@ export function buildProgram(): Command {
     (Professional) needs the Professional edition or above: Execution Factory (toolbox,
     function, api, tool, skill, mcp, sandbox), eval, knowledge-network drafts and versions,
     action types, event classes, object metrics, projects and the knowledge base.
-    (Enterprise) needs the Enterprise edition: row-filter policy admin. A Community platform
-    refuses the paid ones; \`openbkn platform info\` shows which edition this platform runs.
+    (Enterprise) needs the Enterprise edition: Workshop apps (app) and row-filter policy admin.
+    A Community platform refuses the paid ones; \`openbkn platform info\` shows which edition
+    this platform runs.
 
   GOOD TO KNOW
     Every command group sorts its subcommands into the same four sections: GROUPS nests one

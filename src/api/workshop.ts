@@ -56,6 +56,38 @@ export interface AnalysisResult extends Record<string, unknown> {
   run_time: number | bigint;
 }
 
+/** One situation an app handles: a kind of event it gathers into tasks. */
+export interface AppCard extends Record<string, unknown> {
+  event_type: string;
+  name: string;
+  /** What it is for; empty when the event type has no description. */
+  when: string;
+}
+
+export interface EntryApp extends Record<string, unknown> {
+  id: string;
+  name: string;
+  description: string;
+  kn: { id: string; name: string };
+  workspace_id: string;
+  /** 0 when the app was never published. */
+  current_version: number;
+  cards: AppCard[];
+  open_tasks: number;
+  /** Chosen when the caller names no apps. */
+  suggested: boolean;
+  chosen: boolean;
+}
+
+/** What a person's own Agent is set up from. */
+export interface AgentEntry extends Record<string, unknown> {
+  apps: EntryApp[];
+  /** Null when no app is chosen; the digest is empty when the platform could not tell this time. */
+  skill: { name: string; text: string; digest: string } | null;
+  /** The MCP address for the chosen apps, from the platform's root. */
+  mcp_path: string;
+}
+
 function segment(id: string): string {
   if (!id.trim() || id === "." || id === "..")
     throw new InputError("A valid identifier is required.");
@@ -66,6 +98,7 @@ export function workshopRequest<T>(ctx: RequestContext, path: string, init: Requ
   return request<T>(ctx, BASE + path, { ...init, responseParser: parseBigIntJSON });
 }
 
+export const AGENT_ENTRY_PATH = "/me/agent-entry";
 export const analysisPath = (id: string) => `/analyses/${segment(id)}`;
 export const networkAnalysesPath = (id: string) => `/kns/${segment(id)}/analyses`;
 export const analysisResultPath = (id: string, cardId: string) =>

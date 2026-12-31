@@ -124,6 +124,22 @@ validates an unsaved Object Metric V1 definition. It prints
 including when the server returns HTTP 200. `object-metric list` returns one page;
 use `--offset`, `--limit`, and the response's `total_count` to find later metric IDs.
 
+### Your Workshop apps in your own Agent (Enterprise)
+
+One sentence to Claude Code, WorkBuddy or Codex is enough; the person signs in in the browser:
+
+```bash
+npx -y "@openbkn/bkn-sdk@0.3.1-0 - 0.3.1" app connect https://your-platform   # -k for a self-signed certificate
+```
+
+The range takes 0.3.1, or its newest release candidate until 0.3.1 is out; use your platform's
+version in both places.
+
+It writes one skill and one connection, both named `openbkn-my-work`, and no login. From the next
+conversation on, a question about the apps' business finds its task and shows its card. `app list`
+shows what is connected, running `app connect` again updates it, and `app disconnect` takes it out.
+Only the person confirms a card: there is no command for it.
+
 ### Object Metric V1 authoring
 
 Discover the public definition contract offline with
@@ -460,7 +476,7 @@ where each id comes from; `--json` ships the same thing as data.
 ecosystem) that lets an AI drive the `openbkn` CLI from natural language. It
 ships a `SKILL.md` (trigger intents, `allowed-tools: Bash(openbkn *)`, a
 command-group map, examples, and cautions) plus per-domain cheat sheets under
-`references/` (auth, appkey, notification, bkn, model, vega, resource, context, mcp,
+`references/` (auth, appkey, notification, app, bkn, model, vega, resource, context, mcp,
 skill, toolbox, function, osdk, trace, admin, call) and two how-tos
 (build-a-KN, troubleshooting).
 

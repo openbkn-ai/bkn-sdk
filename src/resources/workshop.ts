@@ -2,6 +2,8 @@
 // Licensed under the Apache License, Version 2.0. See the LICENSE file in the project root.
 
 import {
+  AGENT_ENTRY_PATH,
+  type AgentEntry,
   type AnalysisInput,
   type AnalysisList,
   type AnalysisListOptions,
@@ -15,10 +17,21 @@ import {
 } from "../api/workshop.js";
 import type { RequestContext } from "../types.js";
 
-/** Enterprise analysis canvases, including graph explorer canvases. */
+/** Enterprise: the caller's Workshop apps for their own Agent, and analysis canvases. */
 export function workshop(ctx: RequestContext) {
   const headers = (key?: string) => (key === undefined ? undefined : { "Idempotency-Key": key });
   return {
+    /**
+     * The apps the caller may use, with a skill and an MCP address for the
+     * chosen ones: `apps`, or the suggested ones without it. `language` is the
+     * skill's; the platform's own without it.
+     */
+    agentEntry: (options: { apps?: string[]; language?: string } = {}) =>
+      workshopRequest<AgentEntry>(ctx, AGENT_ENTRY_PATH, {
+        query: { apps: options.apps?.join(",") },
+        headers:
+          options.language === undefined ? undefined : { "Accept-Language": options.language },
+      }),
     listAnalyses: (query: AnalysisListOptions & { scope?: "all" | "mine" | "shared" } = {}) =>
       workshopRequest<AnalysisList>(ctx, "/analyses", { query: { ...query } }),
     listNetworkAnalyses: (networkId: string, query: AnalysisListOptions = {}) =>

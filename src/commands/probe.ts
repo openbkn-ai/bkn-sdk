@@ -32,6 +32,7 @@ const SERVICE_PROBES: Array<{ service: string; path: string }> = [
   { service: "mf-model-manager", path: "/api/mf-model-manager/v1/llm/list" },
   { service: "safe", path: "/api/safe/v1/me/api-keys" },
   { service: "bkn-notify", path: "/api/notify/v1/me/notifications/summary" },
+  { service: "workshop", path: "/api/workshop/v1/apps?limit=1" },
   { service: "agent-retrieval", path: "/api/agent-retrieval/v1/mcp/info" },
 ];
 
@@ -48,6 +49,7 @@ const COMMAND_SERVICE: Array<[RegExp, string]> = [
   [/^model\b/, "mf-model-manager"],
   [/^(auth|appkey)\b/, "safe"],
   [/^notification\b/, "bkn-notify"],
+  [/^app\b/, "workshop"],
   [/^platform\b/, "safe"],
   [/^admin (llm|small-model)\b/, "mf-model-manager"],
   [/^admin audit\b/, "observability"],

@@ -67,6 +67,10 @@
       "min": "enterprise",
       "plural": true
     },
+    "Workshop apps": {
+      "min": "enterprise",
+      "plural": true
+    },
     "Knowledge bases": {
       "min": "professional",
       "plural": true
@@ -302,6 +306,11 @@
     {
       "pattern": "^/api/workshop/v1/(?:analyses(?:/|$)|kns/[^/]+/analyses(?:/|$))",
       "feature": "Graph analysis canvases",
+      "undeployed": true
+    },
+    {
+      "pattern": "^/api/workshop/v1/(?:me/agent-entry|mcp)$",
+      "feature": "Workshop apps",
       "undeployed": true
     }
   ],

@@ -101,6 +101,20 @@ Vega 只读接口，不修改配置或触发构建。`openbkn bkn object-metric 
 `object-metric list` 每次只返回一页；用 `--offset`、`--limit` 和响应中的 `total_count`
 查找后续页的指标 ID。
 
+### 在自己的智能体里用 Workshop 应用（企业版）
+
+对 Claude Code、WorkBuddy 或 Codex 说一句话即可，本人在浏览器里登录：
+
+```bash
+npx -y "@openbkn/bkn-sdk@0.3.1-0 - 0.3.1" app connect https://你的平台   # 证书自签时加 -k
+```
+
+版本范围的意思是取 0.3.1；0.3.1 发布之前取它最新的候选版。两处都写平台的版本号。
+
+它写一份技能和一个连接，都叫 `openbkn-my-work`，里面没有登录信息。从下一次对话起，问到应用管的
+事情，就会找到对应的任务并显示卡片。`app list` 看接入了哪些，重新运行 `app connect` 即更新，
+`app disconnect` 取走。只有本人能在卡片里确认，没有代为确认的命令。
+
 ### 对象指标开发
 
 定义规范随 SDK 包公开发布，可离线读取，无需登录 Professional 平台。
@@ -253,7 +267,7 @@ npm run build    # tsup → dist/（库 + openbkn bin）
 `skills/openbkn/` 是一个 Agent 技能（面向 Claude Code / [skills.sh](https://skills.sh)
 生态），让 AI 用自然语言驱动 `openbkn` CLI。它包含一份 `SKILL.md`（触发意图、
 `allowed-tools: Bash(openbkn *)`、命令组地图、示例与注意事项），`references/` 下
-按领域划分的速查表（auth、appkey、notification、bkn、model、vega、resource、context、mcp、
+按领域划分的速查表（auth、appkey、notification、app、bkn、model、vega、resource、context、mcp、
 skill、toolbox、function、osdk、trace、admin、call），以及两篇操作指南
 （建知识网络、排障）。
 

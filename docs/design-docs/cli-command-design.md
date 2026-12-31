@@ -25,6 +25,9 @@ openbkn
   toolbox   create | list | publish | unpublish | delete | export | import
   tool      upload | list | enable | disable | execute | debug
 
+  # Workshop apps, in the user's own Agent (no command confirms a card: only the user does)
+  app       list | cards | connect | disconnect | mcp
+
   # data platform
   resource  (res)  list | find | get | query | delete
   vega      catalog | resource | build-task | discover-* | semantic-task | sql | connector-type
@@ -61,7 +64,7 @@ USAGE
 SIGN IN & SETTINGS   auth · config · appkey · notification (notify)
 DATA & KNOWLEDGE     bkn · vega · resource (res) · context (context-loader)
 MODELS               model
-TOOLS & SKILLS       skill · toolbox · tool
+TOOLS & SKILLS       app · skill · toolbox · tool
 TRACING              trace
 ADMINISTRATION       admin
 RAW API              call (curl)
