@@ -286,6 +286,8 @@ const READ_ONLY_FIELDS = new Set([
   "row_count",
   "row_count_time",
   "data_source_metadata_unavailable",
+  "writable",
+  "read_only_reason",
   "_vector",
   "_score",
 ]);

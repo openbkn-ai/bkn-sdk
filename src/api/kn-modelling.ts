@@ -295,6 +295,58 @@ export interface SampleDataOptions extends KnReadOptions {
   needTotal?: boolean;
 }
 
+/** Who reads data from a resource: object types and relation types of every network and version. */
+export interface DataResourceUsages {
+  entries: Array<{
+    kind: "object_type" | "relation_type";
+    kn_id: string;
+    kn_name: string;
+    /** `main`, or in a network with versions `draft` or `v` and the version number. */
+    branch: string;
+    id: string;
+    name: string;
+  }>;
+  /** There are more that the caller may not see. */
+  has_hidden: boolean;
+}
+
+/** `blocks_deletion`: the object type goes only after this one, or with `forceDelete`. */
+type ObjectTypeUser = { id: string; name: string; blocks_deletion: boolean };
+
+export interface ObjectTypeDeletionImpact {
+  relation_types: ObjectTypeUser[];
+  action_types: ObjectTypeUser[];
+  /** Absent when no Dataset is bound, the platform keeps the data, or the caller may not know of it. */
+  dataset?: {
+    id: string;
+    name: string;
+    catalog_id?: string;
+    catalog_name?: string;
+    /** Absent when it could not be counted: treat that as "has data". */
+    row_count?: number | bigint;
+    /** Whether `deleteDataset` is accepted. */
+    deletable: boolean;
+    kept_reason?: "forbidden" | "platform_data" | "in_use";
+    usages: DataResourceUsages;
+  };
+}
+
+/** What became of the Dataset of an object type deleted with `deleteDataset`. */
+export interface DeletedDataset {
+  id: string;
+  name: string;
+  deleted: boolean;
+  kept_reason?: "in_use" | "failed";
+}
+
+/** The object types and relation types that use a resource, to look at before deleting it. */
+export function dataResourceUsages(
+  ctx: RequestContext,
+  resourceId: string,
+): Promise<DataResourceUsages> {
+  return request(ctx, `${BACKEND}/data-resources/${segment(resourceId)}/usages`);
+}
+
 /** An object type's bound resource, read while modelling and as published. */
 export function knObjectTypeData(ctx: RequestContext, knId: string, objectTypeId: string) {
   const backend = forNetwork(ctx, knId);
@@ -310,6 +362,11 @@ export function knObjectTypeData(ctx: RequestContext, knId: string, objectTypeId
     /** Fields of the bound resource, to map properties to. Needs `modify`. */
     mappingSchema: (opts: KnReadOptions = {}) =>
       backend(`${path}/mapping-schema`, { query: versionReadQuery(opts) }),
+    /** What a deletion affects: relation types, action types and the bound Dataset with its rows. */
+    deletionImpact: (
+      opts: BranchOptions & { knVersion?: "draft" } = {},
+    ): Promise<ObjectTypeDeletionImpact> =>
+      backend(`${path}/deletion-impact`, { query: versionReadQuery(opts) }),
     /** Some instances under the mapping of the branch, to check it. */
     sample: (opts: SampleDataOptions & { searchAfter?: unknown[] } = {}) =>
       backend(`${path}/sample-data`, {

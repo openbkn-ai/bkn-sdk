@@ -671,8 +671,15 @@ export function knDraft(ctx: RequestContext, knId: string) {
 }
 
 export interface DeleteSchemaItemOptions extends DraftWriteOptions {
-  /** Object types only: delete even when a relation type still binds it. */
+  /** Object types only: delete even when a relation type or an action type still binds it. */
   forceDelete?: boolean;
+  /**
+   * One object type only: also delete the Dataset it is bound to, with all its rows. They cannot
+   * be restored, so read `deletionImpact` first and let the person decide. The answer is then
+   * `{dataset: {id, name, deleted, kept_reason?}}`; the object type is gone even when the Dataset
+   * is kept. A platform without this parameter ignores it and answers nothing.
+   */
+  deleteDataset?: boolean;
 }
 
 /** Delete one or more schema items (comma-joined ids or a list, as {@link getSchemaItem}). */
@@ -688,6 +695,7 @@ export function deleteSchemaItem(
     query: {
       ...draftWriteQuery(opts),
       force_delete: opts.forceDelete && kind === "object-types" ? "true" : undefined,
+      delete_dataset: opts.deleteDataset && kind === "object-types" ? "true" : undefined,
     },
     headers: ifMatchHeader(opts),
   });

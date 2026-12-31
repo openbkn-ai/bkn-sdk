@@ -52,7 +52,7 @@
     },
     "DELETE /api/bkn-backend/v1/knowledge-networks/{}/object-types/{}": {
       "source": "bkn-foundry",
-      "parameters": ["query:branch", "query:force_delete"]
+      "parameters": ["query:branch", "query:delete_dataset", "query:force_delete"]
     },
     "DELETE /api/bkn-backend/v1/knowledge-networks/{}/relation-types/{}": {
       "source": "bkn-foundry",
@@ -73,6 +73,10 @@
     "GET /api/bkn-backend/v1/bkns/{}/check": {
       "source": "bkn-foundry",
       "parameters": ["query:branch"]
+    },
+    "GET /api/bkn-backend/v1/data-resources/{}/usages": {
+      "source": "bkn-foundry",
+      "parameters": []
     },
     "GET /api/bkn-backend/v1/health": {
       "source": "bkn-foundry",
@@ -273,6 +277,10 @@
     "GET /api/bkn-backend/v1/knowledge-networks/{}/object-types/{}": {
       "source": "bkn-foundry",
       "parameters": ["query:branch"]
+    },
+    "GET /api/bkn-backend/v1/knowledge-networks/{}/object-types/{}/deletion-impact": {
+      "source": "bkn-foundry",
+      "parameters": ["query:branch", "query:kn_version"]
     },
     "GET /api/bkn-backend/v1/knowledge-networks/{}/object-types/{}/mapping-schema": {
       "source": "bkn-foundry",

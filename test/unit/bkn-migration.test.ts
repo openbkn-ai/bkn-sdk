@@ -178,10 +178,12 @@ it("imports detached, preserves the full object definition on an explicit rebind
         return { id: "imported" };
       }
       if (path === "knowledge-networks/imported/object-types/purchase" && method === "GET") {
-        return { entries: [current] };
+        return { entries: [{ ...current, writable: false, read_only_reason: "no_data" }] };
       }
       if (path === "knowledge-networks/imported/object-types/purchase" && method === "PUT") {
         expect(url.searchParams.get("strict_mode")).toBe("false");
+        expect(body).not.toHaveProperty("writable");
+        expect(body).not.toHaveProperty("read_only_reason");
         expect(body).toMatchObject({
           id: "purchase",
           data_source: { id: "intended", type: "resource" },
