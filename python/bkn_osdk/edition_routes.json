@@ -43,6 +43,14 @@
       "min": "professional",
       "plural": true
     },
+    "Business rules": {
+      "min": "professional",
+      "plural": true
+    },
+    "Business terms": {
+      "min": "professional",
+      "plural": true
+    },
     "Drafts and versions": {
       "min": "professional",
       "plural": true
@@ -53,6 +61,10 @@
     },
     "BKN projects": {
       "min": "professional",
+      "plural": true
+    },
+    "Graph analysis canvases": {
+      "min": "enterprise",
       "plural": true
     },
     "Knowledge bases": {
@@ -180,7 +192,7 @@
       ]
     },
     {
-      "pattern": "^/api/(?:bkn-backend|ontology-query)/v1/knowledge-networks/[^/]+/action-types(/|$)",
+      "pattern": "^/api/(?:bkn-backend|ontology-query)/v1/knowledge-networks/[^/]+/action-(?:types|trial)(/|$)",
       "feature": "Action types"
     },
     {
@@ -198,6 +210,26 @@
     {
       "pattern": "^/api/(?:bkn-backend|ontology-query)/v1/knowledge-networks/[^/]+/(?:event-(?:types|classes|stats)|events|rule-checks)(/|$)",
       "feature": "Event classes"
+    },
+    {
+      "pattern": "^/api/bkn-backend/v1/knowledge-networks/[^/]+/business-(?:rules|knowledge)(/|$)",
+      "feature": "Business rules"
+    },
+    {
+      "pattern": "^/api/bkn-backend/v1/knowledge-networks/[^/]+/business-terms(/|$)",
+      "feature": "Business terms"
+    },
+    {
+      "pattern": "^/api/bkn-agent/v1/business-knowledge(/|$)",
+      "feature": "Business rules"
+    },
+    {
+      "pattern": "^/api/bkn-agent/v1/metric-design(/|$)",
+      "feature": "Object metrics"
+    },
+    {
+      "pattern": "^/api/bkn-agent/v1/handling-inputs(/|$)",
+      "feature": "Action types"
     },
     {
       "pattern": "^/api/(?:bkn-backend|ontology-query)/v1/knowledge-networks/[^/]+/(?:drafts?|versions|versioning)(/|$)",
@@ -261,7 +293,7 @@
       ]
     },
     {
-      "pattern": "^/api/bkn-project/v1/projects/[^/]+/kb(/|$)",
+      "pattern": "^/api/bkn-project/v1/(?:construction/)?projects/[^/]+/kb(/|$)",
       "feature": "Knowledge bases",
       "undeployed": true
     },
@@ -273,6 +305,11 @@
     {
       "pattern": "^/api/kb/",
       "feature": "Knowledge bases",
+      "undeployed": true
+    },
+    {
+      "pattern": "^/api/workshop/v1/(?:analyses(?:/|$)|kns/[^/]+/analyses(?:/|$))",
+      "feature": "Graph analysis canvases",
       "undeployed": true
     }
   ],

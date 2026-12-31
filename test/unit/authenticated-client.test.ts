@@ -47,7 +47,7 @@ describe("createAuthenticatedClient", () => {
       },
     });
 
-    client.ctx.refresh?.persist({ accessToken: "next-access", refreshToken: "next-refresh" });
+    client.ctx.refresh?.persist?.({ accessToken: "next-access", refreshToken: "next-refresh" });
     expect(onTokenRefresh).toHaveBeenCalledWith({
       accessToken: "next-access",
       refreshToken: "next-refresh",

@@ -142,7 +142,14 @@ export interface RequestContext {
     clientId?: string;
     /** Expiry of the current `token` (ISO 8601) — what an opaque token has instead of `exp`. */
     expiresAt?: string;
-    persist: (tokens: RefreshableTokens) => void;
+    /** Save a new set this context obtained itself. */
+    persist?: (tokens: RefreshableTokens) => void;
+    /**
+     * Obtain and save the new set in place of this context: a stored login is
+     * shared with other processes, so its owner decides whether `used` still
+     * needs replacing.
+     */
+    renew?: (used: string) => Promise<RefreshableTokens>;
     /**
      * The refresh token belongs to an app (its own tokens, or an authenticated
      * client), not to an `openbkn auth login` session: a failed renewal then

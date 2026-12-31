@@ -91,12 +91,13 @@ export function snapshotObjectTypes(value: unknown): Map<string, ObjectTypeSnaps
 
 /**
  * One warning per lost binding or property, naming the object type and operator.
- * With `bindingPolicy: "detach"` a dropped binding and its operators are expected.
+ * With `bindingPolicy: "detach"` a dropped binding and its operators are expected; with
+ * `importMode: "replace"` so is an object type that is gone.
  */
 export function lostIndexWarnings(
   before: Map<string, ObjectTypeSnapshot>,
   after: Map<string, ObjectTypeSnapshot>,
-  opts: { bindingPolicy?: "preserve" | "detach" } = {},
+  opts: { bindingPolicy?: "preserve" | "detach"; importMode?: string } = {},
 ): string[] {
   // `--binding-policy detach` asks the import to drop environment-local
   // bindings, so a binding that is gone afterwards — and the index operators
@@ -106,7 +107,10 @@ export function lostIndexWarnings(
   for (const [id, earlier] of before) {
     const later = after.get(id);
     if (!later) {
-      if (earlier.dataSourceId || [...earlier.properties.values()].some((ops) => ops.size > 0)) {
+      if (
+        opts.importMode !== "replace" &&
+        (earlier.dataSourceId || [...earlier.properties.values()].some((ops) => ops.size > 0))
+      ) {
         warnings.push(
           `Object type '${id}' disappeared after push; its binding/index state was not preserved.`,
         );

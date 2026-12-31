@@ -431,10 +431,10 @@ export function checkObjectMetricDeletion(
   ctx: RequestContext,
   knId: string,
   metricId: string,
-  opts: ObjectMetricVersionOptions,
+  opts: ObjectMetricVersionOptions & ObjectMetricReadOptions,
 ): Promise<unknown> {
   return request(ctx, `${item(knId, metricId)}/deletion-check`, {
-    query: { branch: opts.branch, version: requiredVersion(opts.version) },
+    query: { ...versionReadQuery(opts), version: requiredVersion(opts.version) },
   });
 }
 
@@ -477,9 +477,9 @@ export function listObjectMetricVersions(
   ctx: RequestContext,
   knId: string,
   metricId: string,
-  opts: ObjectMetricOptions = {},
+  opts: ObjectMetricReadOptions = {},
 ): Promise<unknown> {
-  return request(ctx, `${item(knId, metricId)}/versions`, { query: { branch: opts.branch } });
+  return request(ctx, `${item(knId, metricId)}/versions`, { query: versionReadQuery(opts) });
 }
 
 export function createNextObjectMetricDraftVersion(

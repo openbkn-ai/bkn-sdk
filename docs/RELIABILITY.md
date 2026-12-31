@@ -44,6 +44,11 @@ Runtime expectations for the SDK and CLI as a client of the BKN backend.
   rebuilds Authorization from the refreshed token and preserves the request body
   and custom headers. A failed refresh or second 401 remains an error; explicit
   tokens without refresh credentials are not refreshed.
+- A login saved under `~/.bkn` is renewed by one process at a time (`renew.lock` next
+  to its `token.json`), always with the refresh token saved last; processes that
+  waited take over the result. The platform ends the whole login when a spent refresh
+  token comes back, so a process that cannot get the lock within 45 s does not renew.
+  A killed process leaves a lock that the next one removes after 5 s.
 
 ## Observability
 

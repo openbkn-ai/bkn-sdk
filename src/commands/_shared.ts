@@ -169,6 +169,15 @@ export const positiveInt =
     return n;
   };
 
+/** A non-negative integer flag (an offset). */
+export const nonNegativeInt = (flag: string) => (v: string) => {
+  const n = /^\d+$/.test(v) ? Number(v) : Number.NaN;
+  if (!Number.isSafeInteger(n)) {
+    throw new InputError(`${flag} must be a non-negative integer (got '${v}')`);
+  }
+  return n;
+};
+
 /**
  * The execution factory's page-size ceiling. Its list endpoints declare
  * `page_size` as 1–100; a larger value is a 400, so refuse it before sending.

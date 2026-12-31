@@ -34,9 +34,21 @@ Update this table as each signal changes (e.g. live-parity count as commands are
 
 ## CLI reliability regression coverage
 
+- The 0.3.0 alignment covers the construction project route contract at EE
+  `5923990a` and the Vega and BKN query contracts at Foundry `efb106b5c`.
+  Regression checks exercise explicit source scope, pinned file extraction
+  workflows, task and issue operations, assistant terminal events, graph
+  analysis revision and idempotency semantics, MCP network settings, saved
+  logical view SQL, Dataset-derived JSON values and temporal keys. Python
+  construction readers share the updated project and edition contracts.
+
 - Project construction wire tests cover configuration, workflow and file revision fields,
   validation and publication separation, explicit retry, and assistant history. The Python
   OSDK tests cover authenticated reads and exact large identifiers.
+
+- Project CLI tests check pinned file selection, exact large identifiers, stale and duplicate
+  input rejection, model budgets, workflow stops and validation dimensions. SDK wire tests
+  confirm the original text query preserves the file version, block IDs and character offset.
 
 - Python OSDK generator tests check that the installed runtime satisfies the emitted default version range and can import the generated package.
 

@@ -2,11 +2,12 @@
 // Licensed under the Apache License, Version 2.0. See the LICENSE file in the project root.
 
 import { configureVersionCheck } from "../api/version-check.js";
+import { renewSavedLogin } from "../auth/renew.js";
 import { createTraceContext } from "../trace-context.js";
 import type { ClientOptions, RefreshableTokens, RequestContext } from "../types.js";
 import { baseUrlForDisplay, trimTrailingSlashes } from "../utils/base-url.js";
 import { InputError } from "../utils/errors.js";
-import { activePlatform, findUserId, readToken, usersOfPlatform, writeToken } from "./store.js";
+import { activePlatform, activeUserId, findUserId, readToken, usersOfPlatform } from "./store.js";
 
 /**
  * Resolve a full RequestContext from explicit options → env → store.
@@ -64,11 +65,12 @@ export function resolveContext(opts: ClientOptions = {}): RequestContext {
   const appTokens = opts.tokens;
 
   const user = appTokens ? undefined : (opts.user ?? process.env.BKN_USER);
-  const stored = appTokens
+  const userId = appTokens
     ? undefined
     : user
-      ? readToken(normalized, resolveUserId(normalized, user))
-      : readToken(normalized);
+      ? resolveUserId(normalized, user)
+      : activeUserId(normalized);
+  const stored = userId ? readToken(normalized, userId) : undefined;
   const explicit = appTokens ? undefined : (opts.token ?? process.env.BKN_TOKEN);
   const token = appTokens?.accessToken ?? explicit ?? stored?.accessToken ?? "";
   if (!token) {
@@ -84,27 +86,11 @@ export function resolveContext(opts: ClientOptions = {}): RequestContext {
   // Auto-refresh only for stored credentials with a refresh token (not --token/env).
   const refresh = appTokens
     ? appRefresh(opts, appTokens)
-    : !explicit && stored?.refreshToken
+    : !explicit && userId && stored?.refreshToken
       ? {
           refreshToken: stored.refreshToken,
           ...(stored.expiresAt ? { expiresAt: stored.expiresAt } : {}),
-          persist: (t: RefreshableTokens) => {
-            writeToken(
-              normalized,
-              {
-                ...stored,
-                accessToken: t.accessToken,
-                refreshToken: t.refreshToken ?? stored.refreshToken,
-                idToken: t.idToken ?? stored.idToken,
-                // The old expiry belongs to the old token; keeping it would
-                // make every later command refresh again.
-                expiresAt: t.expiresAt,
-              },
-              // `--user` picks an identity for this command only; a refresh
-              // must not promote it to the default for the next one.
-              { setActive: !user },
-            );
-          },
+          renew: (used: string) => renewSavedLogin(normalized, userId, used, insecure),
         }
       : undefined;
 

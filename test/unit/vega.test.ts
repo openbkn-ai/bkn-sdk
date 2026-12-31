@@ -913,6 +913,19 @@ describe("runSql", () => {
     });
   });
 
+  it("passes a join of saved SQL and composite views through to Vega", async () => {
+    const result = { columns: [], entries: [{ order_key: 7 }], paging: { next_cursor: "next" } };
+    const f = mockFetch(result);
+    const body = {
+      query_format: "sql" as const,
+      query:
+        "SELECT q.order_key FROM {{saved_query}} q JOIN {{saved_composite}} c ON q.order_key = c.order_key",
+      paging: { mode: "cursor" as const, limit: 20 },
+    };
+    await expect(runSql(ctx, body)).resolves.toEqual(result);
+    expect(JSON.parse(firstCall(f)[1].body as string)).toEqual(body);
+  });
+
   it("serializes an unsafe BIGINT DSL filter without rounding", async () => {
     const f = mockFetch({ rows: [] });
     await runSql(ctx, {

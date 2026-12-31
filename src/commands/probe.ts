@@ -18,6 +18,7 @@ import { clientFrom } from "./_shared.js";
 
 /** One cheap read per service; its result decides every command behind it. */
 const SERVICE_PROBES: Array<{ service: string; path: string }> = [
+  { service: "bkn-project", path: "/api/bkn-project/v1/construction/projects?limit=1" },
   { service: "bkn-backend", path: "/api/bkn-backend/v1/knowledge-networks?limit=1" },
   { service: "object-metrics", path: "/api/bkn-backend/v1/object-metrics/capabilities" },
   { service: "vega-backend", path: "/api/vega-backend/v1/catalogs?limit=1" },
@@ -36,6 +37,7 @@ const SERVICE_PROBES: Array<{ service: string; path: string }> = [
 
 /** Which service answers a command, by the path its group sits on. */
 const COMMAND_SERVICE: Array<[RegExp, string]> = [
+  [/^project\b/, "bkn-project"],
   [/^bkn object-metric\b/, "object-metrics"],
   [/^(bkn|eval)\b/, "bkn-backend"],
   [/^vega\b/, "vega-backend"],

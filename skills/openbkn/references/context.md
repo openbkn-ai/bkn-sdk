@@ -243,6 +243,7 @@ Flag mapping → MCP `search_schema`:
 | `--max n` | `max_concepts` |
 | `--schema-brief` / `--no-schema-brief` | `schema_brief` (MCP tool default `true`; REST default `false`; sent only when you pass a flag) |
 | `--include-columns` | `include_columns` (physical column names, i.e. `mapped_field`) |
+| `--field-scope relevant\|all` | `field_scope`. Server default `relevant`: a wide object type (more than 20 data properties by default) gives the ones the query is about in full and names the rest in `omitted_data_properties`; `all` gives every property in full |
 | `--rerank` / `--no-rerank` | `enable_rerank` |
 | `--rerank-model <name>` | `rerank_model` (operators only) |
 
@@ -307,11 +308,18 @@ openbkn context run-cypher <kn> \
   `IN`, `IS NULL`, `AND`/`OR`/`NOT`, string predicates, `$name` parameters; `OPTIONAL MATCH`
   (one relationship); `RETURN` with `AS`, `DISTINCT`, `count`/`sum`/`avg`/`min`/`max`
   (aggregating groups by the other returned columns), arithmetic, `CASE`, `coalesce`,
-  `date()`/`datetime()`/`localdatetime()`, `collect` + `size`; one `WITH` after the
-  `MATCH` clauses (aggregate, then filter); `UNION` / `UNION ALL`; `ORDER BY`, `SKIP`, `LIMIT`.
+  `date()`/`datetime()`/`localdatetime()`, `collect` + `size`; `UNION` / `UNION ALL`;
+  `ORDER BY`, `SKIP`, `LIMIT`.
+- Dates: `o.placed_at.year` / `.month` / `.day` are integers to filter and group by (there is
+  no `year()`); `o.placed_at + duration({days: 30})` shifts a date (weeks, days, hours,
+  minutes, seconds; no months or years); `duration.inDays(a, b).days` counts days.
+- `WITH`, one or several: aggregate then filter; aggregate the groups again
+  (`WITH r, c, sum(x) AS total RETURN r, avg(total) AS mean`); keep the first rows with
+  `ORDER BY … LIMIT n`; pass nodes or values on to the next `MATCH`
+  (`WITH avg(o.amount) AS mean MATCH (p:order) WHERE p.amount > mean`); an `OPTIONAL MATCH`
+  may follow a `WITH` that passes nodes on.
 - Refused, naming the construct and its position: variable-length paths `[:R*1..3]`,
-  `UNWIND`, `ORDER BY` / `SKIP` / `LIMIT` on a `WITH`, aggregating again after the first
-  `WITH`, writes.
+  `UNWIND`, `WITH *`, an aggregate inside an aggregate, writes.
 - Limits: at most 8 relationships and 9 nodes per query; 1000 rows without `LIMIT`;
   `LIMIT` above 10000 is refused.
 - `--params` is a JSON object of values. A parameter never becomes a label, relationship

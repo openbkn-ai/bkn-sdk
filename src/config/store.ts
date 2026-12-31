@@ -23,6 +23,8 @@ import {
   readFileSync,
   readdirSync,
   rmSync,
+  statSync,
+  utimesSync,
   writeFileSync,
 } from "node:fs";
 import { homedir } from "node:os";
@@ -172,21 +174,76 @@ export function readToken(
   return readJson<TokenConfig>(join(userDir(baseUrl, userId), "token.json")) ?? undefined;
 }
 
-/**
- * Persist a token under its derived userId and, by default, make it the active
- * user. Pass `setActive: false` for a write that must not move the active user
- * — a `--user` request refreshing its own token is transient, and switching the
- * default identity as a side effect of a refresh would outlive the command.
- */
-export function writeToken(
-  baseUrl: string,
-  token: TokenConfig,
-  opts: { setActive?: boolean } = {},
-): string {
+/** Persist a token under its derived userId and make it the active user. */
+export function writeToken(baseUrl: string, token: TokenConfig): string {
   const userId = userIdFromToken(token);
-  writeJson(join(userDir(baseUrl, userId), "token.json"), token, 0o600);
-  if (opts.setActive !== false) setActiveUser(baseUrl, userId);
+  replaceToken(baseUrl, userId, token);
+  setActiveUser(baseUrl, userId);
   return userId;
+}
+
+/**
+ * Persist a renewed token where the login was read from. The active user stays
+ * as it is: switching the default identity as a side effect of a renewal would
+ * outlive the command, and undo an `auth switch` made while it ran.
+ */
+export function replaceToken(baseUrl: string, userId: string, token: TokenConfig): void {
+  writeJson(join(userDir(baseUrl, userId), "token.json"), token, 0o600);
+}
+
+/** The holder of a login lock shows this often that it is alive … */
+const LOCK_BEAT_MS = 1_000;
+/** … so a lock silent for this long was left behind by a killed process. */
+const LOCK_STALE_MS = 5_000;
+/** Longer than one renewal can take, so only a queue of failing ones reaches it. */
+const LOCK_WAIT_MS = 45_000;
+
+/**
+ * Run `fn` while no other process does the same for this saved login. Throws,
+ * without running it, when the lock cannot be had: the store is read-only, or
+ * other processes kept it for {@link LOCK_WAIT_MS}.
+ */
+export async function withLoginLock<T>(
+  baseUrl: string,
+  userId: string,
+  fn: () => Promise<T>,
+): Promise<T> {
+  const lock = join(userDir(baseUrl, userId), "renew.lock");
+  const giveUpAt = Date.now() + LOCK_WAIT_MS;
+  while (!tryLock(lock)) {
+    if (Date.now() > giveUpAt) {
+      throw new Error("another process is still renewing this login");
+    }
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+  const beat = setInterval(() => {
+    try {
+      utimesSync(lock, new Date(), new Date());
+    } catch {
+      // The store was removed; there is nothing left to keep.
+    }
+  }, LOCK_BEAT_MS);
+  try {
+    return await fn();
+  } finally {
+    clearInterval(beat);
+    rmSync(lock, { force: true });
+  }
+}
+
+/** Take the lock, or report that another process holds it. */
+function tryLock(lock: string): boolean {
+  try {
+    writeFileSync(lock, "", { flag: "wx", mode: 0o600 });
+    return true;
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code !== "EEXIST") throw e;
+  }
+  const heldSince = statSync(lock, { throwIfNoEntry: false })?.mtimeMs;
+  if (heldSince !== undefined && Date.now() - heldSince > LOCK_STALE_MS) {
+    rmSync(lock, { force: true });
+  }
+  return false;
 }
 
 export function deleteToken(baseUrl: string, userId = activeUserId(baseUrl)): boolean {

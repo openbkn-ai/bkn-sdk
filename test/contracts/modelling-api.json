@@ -1,0 +1,918 @@
+{
+  "takenFor": "0.3.1-rc.1",
+  "operations": {
+    "DELETE /api/bkn-backend/v1/knowledge-networks/{}": {
+      "source": "bkn-foundry",
+      "parameters": ["query:branch"]
+    },
+    "DELETE /api/bkn-backend/v1/knowledge-networks/{}/action-schedules/{}": {
+      "source": "openbkn-ee",
+      "parameters": ["query:branch"]
+    },
+    "DELETE /api/bkn-backend/v1/knowledge-networks/{}/action-types/{}": {
+      "source": "openbkn-ee",
+      "parameters": ["header:if-match", "query:branch", "query:expected_draft_revision"]
+    },
+    "DELETE /api/bkn-backend/v1/knowledge-networks/{}/business-rules/{}": {
+      "source": "openbkn-ee",
+      "parameters": []
+    },
+    "DELETE /api/bkn-backend/v1/knowledge-networks/{}/business-rules/{}/conversions/{}": {
+      "source": "openbkn-ee",
+      "parameters": []
+    },
+    "DELETE /api/bkn-backend/v1/knowledge-networks/{}/business-rules/{}/links/{}/{}": {
+      "source": "openbkn-ee",
+      "parameters": []
+    },
+    "DELETE /api/bkn-backend/v1/knowledge-networks/{}/business-terms/{}": {
+      "source": "openbkn-ee",
+      "parameters": []
+    },
+    "DELETE /api/bkn-backend/v1/knowledge-networks/{}/capabilities/{}": {
+      "source": "openbkn-ee",
+      "parameters": ["header:if-match", "query:branch", "query:expected_draft_revision"]
+    },
+    "DELETE /api/bkn-backend/v1/knowledge-networks/{}/concept-groups/{}": {
+      "source": "bkn-foundry",
+      "parameters": ["query:branch"]
+    },
+    "DELETE /api/bkn-backend/v1/knowledge-networks/{}/concept-groups/{}/object-types/{}": {
+      "source": "bkn-foundry",
+      "parameters": ["query:branch"]
+    },
+    "DELETE /api/bkn-backend/v1/knowledge-networks/{}/object-metrics/{}": {
+      "source": "openbkn-ee",
+      "parameters": [
+        "header:if-match",
+        "query:branch",
+        "query:expected_draft_revision",
+        "query:version"
+      ]
+    },
+    "DELETE /api/bkn-backend/v1/knowledge-networks/{}/object-types/{}": {
+      "source": "bkn-foundry",
+      "parameters": ["query:branch", "query:force_delete"]
+    },
+    "DELETE /api/bkn-backend/v1/knowledge-networks/{}/relation-types/{}": {
+      "source": "bkn-foundry",
+      "parameters": ["query:branch"]
+    },
+    "DELETE /api/bkn-backend/v1/knowledge-networks/{}/risk-types/{}": {
+      "source": "bkn-foundry",
+      "parameters": ["query:branch"]
+    },
+    "DELETE /api/bkn-backend/v1/knowledge-networks/{}/value-types/{}": {
+      "source": "bkn-foundry",
+      "parameters": ["query:branch"]
+    },
+    "GET /api/bkn-backend/v1/bkns/{}": {
+      "source": "bkn-foundry",
+      "parameters": ["query:bkn_spec", "query:branch"]
+    },
+    "GET /api/bkn-backend/v1/bkns/{}/check": {
+      "source": "bkn-foundry",
+      "parameters": ["query:branch"]
+    },
+    "GET /api/bkn-backend/v1/health": {
+      "source": "bkn-foundry",
+      "parameters": []
+    },
+    "GET /api/bkn-backend/v1/knowledge-networks": {
+      "source": "bkn-foundry",
+      "parameters": [
+        "query:direction",
+        "query:limit",
+        "query:name_pattern",
+        "query:offset",
+        "query:sort",
+        "query:tag"
+      ]
+    },
+    "GET /api/bkn-backend/v1/knowledge-networks/{}": {
+      "source": "bkn-foundry",
+      "parameters": ["query:branch", "query:detail_level", "query:include_statistics", "query:mode"]
+    },
+    "GET /api/bkn-backend/v1/knowledge-networks/{}/action-schedules": {
+      "source": "openbkn-ee",
+      "parameters": [
+        "query:action_type_id",
+        "query:branch",
+        "query:direction",
+        "query:limit",
+        "query:name_pattern",
+        "query:offset",
+        "query:sort",
+        "query:status"
+      ]
+    },
+    "GET /api/bkn-backend/v1/knowledge-networks/{}/action-schedules/{}": {
+      "source": "openbkn-ee",
+      "parameters": ["query:branch"]
+    },
+    "GET /api/bkn-backend/v1/knowledge-networks/{}/action-types": {
+      "source": "openbkn-ee",
+      "parameters": [
+        "query:action_type",
+        "query:branch",
+        "query:direction",
+        "query:draft_revision",
+        "query:event_class",
+        "query:exclude_operation_kind",
+        "query:kn_version",
+        "query:limit",
+        "query:name_pattern",
+        "query:object_type_id",
+        "query:offset",
+        "query:operation_kind",
+        "query:relation_operation",
+        "query:sort",
+        "query:tag"
+      ]
+    },
+    "GET /api/bkn-backend/v1/knowledge-networks/{}/action-types/{}": {
+      "source": "openbkn-ee",
+      "parameters": ["query:branch", "query:draft_revision", "query:kn_version"]
+    },
+    "GET /api/bkn-backend/v1/knowledge-networks/{}/business-knowledge/settings": {
+      "source": "openbkn-ee",
+      "parameters": []
+    },
+    "GET /api/bkn-backend/v1/knowledge-networks/{}/business-rules": {
+      "source": "openbkn-ee",
+      "parameters": [
+        "query:action_type_id",
+        "query:enabled",
+        "query:keyword",
+        "query:limit",
+        "query:missing_link",
+        "query:object_type_id",
+        "query:offset"
+      ]
+    },
+    "GET /api/bkn-backend/v1/knowledge-networks/{}/business-rules/{}": {
+      "source": "openbkn-ee",
+      "parameters": []
+    },
+    "GET /api/bkn-backend/v1/knowledge-networks/{}/business-rules/{}/conversions": {
+      "source": "openbkn-ee",
+      "parameters": []
+    },
+    "GET /api/bkn-backend/v1/knowledge-networks/{}/business-rules/{}/revisions": {
+      "source": "openbkn-ee",
+      "parameters": []
+    },
+    "GET /api/bkn-backend/v1/knowledge-networks/{}/business-terms": {
+      "source": "openbkn-ee",
+      "parameters": [
+        "query:category",
+        "query:keyword",
+        "query:limit",
+        "query:offset",
+        "query:status"
+      ]
+    },
+    "GET /api/bkn-backend/v1/knowledge-networks/{}/business-terms/changes": {
+      "source": "openbkn-ee",
+      "parameters": ["query:limit", "query:offset", "query:term_id"]
+    },
+    "GET /api/bkn-backend/v1/knowledge-networks/{}/capabilities": {
+      "source": "openbkn-ee",
+      "parameters": [
+        "query:box_id",
+        "query:branch",
+        "query:direction",
+        "query:draft_revision",
+        "query:kn_version",
+        "query:limit",
+        "query:metadata_type",
+        "query:mounted_only",
+        "query:offset",
+        "query:owner_id",
+        "query:sort",
+        "query:type",
+        "query:with_detail"
+      ]
+    },
+    "GET /api/bkn-backend/v1/knowledge-networks/{}/concept-groups": {
+      "source": "bkn-foundry",
+      "parameters": [
+        "query:branch",
+        "query:direction",
+        "query:limit",
+        "query:name_pattern",
+        "query:offset",
+        "query:sort",
+        "query:tag"
+      ]
+    },
+    "GET /api/bkn-backend/v1/knowledge-networks/{}/concept-groups/{}": {
+      "source": "bkn-foundry",
+      "parameters": ["query:branch", "query:include_statistics", "query:mode"]
+    },
+    "GET /api/bkn-backend/v1/knowledge-networks/{}/event-stats": {
+      "source": "openbkn-ee",
+      "parameters": ["query:event_type", "query:from", "query:object_key", "query:to"]
+    },
+    "GET /api/bkn-backend/v1/knowledge-networks/{}/events": {
+      "source": "openbkn-ee",
+      "parameters": [
+        "query:cursor",
+        "query:event_type",
+        "query:from",
+        "query:limit",
+        "query:object_key",
+        "query:status",
+        "query:to"
+      ]
+    },
+    "GET /api/bkn-backend/v1/knowledge-networks/{}/events/{}": {
+      "source": "openbkn-ee",
+      "parameters": []
+    },
+    "GET /api/bkn-backend/v1/knowledge-networks/{}/object-metrics": {
+      "source": "openbkn-ee",
+      "parameters": [
+        "query:branch",
+        "query:draft_revision",
+        "query:keyword",
+        "query:kn_version",
+        "query:limit",
+        "query:metric_type",
+        "query:offset",
+        "query:owner_object_type_id",
+        "query:status"
+      ]
+    },
+    "GET /api/bkn-backend/v1/knowledge-networks/{}/object-metrics/{}": {
+      "source": "openbkn-ee",
+      "parameters": ["query:branch", "query:draft_revision", "query:kn_version", "query:version"]
+    },
+    "GET /api/bkn-backend/v1/knowledge-networks/{}/object-metrics/{}/deletion-check": {
+      "source": "openbkn-ee",
+      "parameters": ["query:branch", "query:draft_revision", "query:kn_version", "query:version"]
+    },
+    "GET /api/bkn-backend/v1/knowledge-networks/{}/object-metrics/{}/versions": {
+      "source": "openbkn-ee",
+      "parameters": ["query:branch", "query:draft_revision", "query:kn_version"]
+    },
+    "GET /api/bkn-backend/v1/knowledge-networks/{}/object-types": {
+      "source": "bkn-foundry",
+      "parameters": [
+        "query:branch",
+        "query:direction",
+        "query:exclude_kind",
+        "query:kind",
+        "query:limit",
+        "query:name_pattern",
+        "query:offset",
+        "query:sort",
+        "query:tag"
+      ]
+    },
+    "GET /api/bkn-backend/v1/knowledge-networks/{}/object-types/{}": {
+      "source": "bkn-foundry",
+      "parameters": ["query:branch"]
+    },
+    "GET /api/bkn-backend/v1/knowledge-networks/{}/object-types/{}/mapping-schema": {
+      "source": "bkn-foundry",
+      "parameters": ["query:branch"]
+    },
+    "GET /api/bkn-backend/v1/knowledge-networks/{}/object-types/{}/sample-data": {
+      "source": "bkn-foundry",
+      "parameters": [
+        "query:branch",
+        "query:limit",
+        "query:need_total",
+        "query:offset",
+        "query:search_after"
+      ]
+    },
+    "GET /api/bkn-backend/v1/knowledge-networks/{}/overview-graph": {
+      "source": "bkn-foundry",
+      "parameters": [
+        "query:branch",
+        "query:concept_group_id",
+        "query:cursor",
+        "query:edge_limit",
+        "query:expand_depth",
+        "query:focus_object_type_id",
+        "query:node_limit"
+      ]
+    },
+    "GET /api/bkn-backend/v1/knowledge-networks/{}/proxy-account": {
+      "source": "bkn-foundry",
+      "parameters": []
+    },
+    "GET /api/bkn-backend/v1/knowledge-networks/{}/proxy-account/plan": {
+      "source": "bkn-foundry",
+      "parameters": []
+    },
+    "GET /api/bkn-backend/v1/knowledge-networks/{}/relation-types": {
+      "source": "bkn-foundry",
+      "parameters": [
+        "query:bound_object_type_id",
+        "query:branch",
+        "query:direction",
+        "query:limit",
+        "query:name_pattern",
+        "query:offset",
+        "query:sort",
+        "query:source_object_type_id",
+        "query:tag",
+        "query:target_object_type_id"
+      ]
+    },
+    "GET /api/bkn-backend/v1/knowledge-networks/{}/relation-types/{}": {
+      "source": "bkn-foundry",
+      "parameters": ["query:branch"]
+    },
+    "GET /api/bkn-backend/v1/knowledge-networks/{}/risk-types": {
+      "source": "bkn-foundry",
+      "parameters": [
+        "query:branch",
+        "query:direction",
+        "query:limit",
+        "query:name_pattern",
+        "query:offset",
+        "query:sort",
+        "query:tag"
+      ]
+    },
+    "GET /api/bkn-backend/v1/knowledge-networks/{}/risk-types/{}": {
+      "source": "bkn-foundry",
+      "parameters": ["query:branch"]
+    },
+    "GET /api/bkn-backend/v1/knowledge-networks/{}/rule-checks": {
+      "source": "openbkn-ee",
+      "parameters": []
+    },
+    "GET /api/bkn-backend/v1/knowledge-networks/{}/value-types": {
+      "source": "bkn-foundry",
+      "parameters": [
+        "query:branch",
+        "query:direction",
+        "query:include_reference_count",
+        "query:limit",
+        "query:name_pattern",
+        "query:offset",
+        "query:sort",
+        "query:tag"
+      ]
+    },
+    "GET /api/bkn-backend/v1/knowledge-networks/{}/value-types/{}": {
+      "source": "bkn-foundry",
+      "parameters": ["query:branch"]
+    },
+    "GET /api/bkn-backend/v1/knowledge-networks/{}/value-types/{}/references": {
+      "source": "bkn-foundry",
+      "parameters": ["query:branch"]
+    },
+    "GET /api/bkn-backend/v1/knowledge-networks/{}/versioning": {
+      "source": "openbkn-ee",
+      "parameters": []
+    },
+    "GET /api/bkn-backend/v1/knowledge-networks/{}/versioning/operations/{}": {
+      "source": "openbkn-ee",
+      "parameters": []
+    },
+    "GET /api/bkn-backend/v1/knowledge-networks/{}/versions": {
+      "source": "openbkn-ee",
+      "parameters": ["query:limit", "query:offset", "query:status"]
+    },
+    "GET /api/bkn-backend/v1/knowledge-networks/{}/versions/events": {
+      "source": "openbkn-ee",
+      "parameters": ["query:limit", "query:offset"]
+    },
+    "GET /api/bkn-backend/v1/knowledge-networks/{}/versions/referenced-resources": {
+      "source": "openbkn-ee",
+      "parameters": []
+    },
+    "GET /api/bkn-backend/v1/knowledge-networks/{}/versions/{}": {
+      "source": "openbkn-ee",
+      "parameters": []
+    },
+    "GET /api/bkn-backend/v1/object-metrics/capabilities": {
+      "source": "openbkn-ee",
+      "parameters": []
+    },
+    "GET /api/bkn-backend/v1/proxy-accounts": {
+      "source": "bkn-foundry",
+      "parameters": []
+    },
+    "GET /api/bkn-backend/v1/resources": {
+      "source": "bkn-foundry",
+      "parameters": [
+        "query:direction",
+        "query:keyword",
+        "query:limit",
+        "query:offset",
+        "query:resource_type",
+        "query:sort"
+      ]
+    },
+    "GET /api/ontology-query/v1/health": {
+      "source": "bkn-foundry",
+      "parameters": []
+    },
+    "GET /api/ontology-query/v1/knowledge-networks/{}/action-executions/{}": {
+      "source": "openbkn-ee",
+      "parameters": []
+    },
+    "GET /api/ontology-query/v1/knowledge-networks/{}/action-logs": {
+      "source": "openbkn-ee",
+      "parameters": [
+        "query:action_type_id",
+        "query:conversation_id",
+        "query:governance_request_id",
+        "query:interaction_id",
+        "query:keyword",
+        "query:limit",
+        "query:need_total",
+        "query:object_type_id",
+        "query:offset",
+        "query:search_after",
+        "query:start_time_from",
+        "query:start_time_to",
+        "query:status",
+        "query:target_key",
+        "query:trigger_type"
+      ]
+    },
+    "GET /api/ontology-query/v1/knowledge-networks/{}/action-logs/{}": {
+      "source": "openbkn-ee",
+      "parameters": ["query:results_limit", "query:results_offset", "query:results_status"]
+    },
+    "GET /api/ontology-query/v1/knowledge-networks/{}/action-logs/{}/results": {
+      "source": "openbkn-ee",
+      "parameters": ["query:limit", "query:offset", "query:status"]
+    },
+    "GET /api/ontology-query/v1/knowledge-networks/{}/action-types/{}/governance-digest": {
+      "source": "openbkn-ee",
+      "parameters": []
+    },
+    "GET /api/ontology-query/v1/knowledge-networks/{}/object-types/{}/sample-data": {
+      "source": "bkn-foundry",
+      "parameters": ["query:branch", "query:limit", "query:need_total", "query:offset"]
+    },
+    "GET /api/ontology-query/v1/knowledge-networks/{}/object-types/{}/schema": {
+      "source": "bkn-foundry",
+      "parameters": ["query:branch"]
+    },
+    "POST /api/bkn-agent/v1/business-knowledge/executions": {
+      "source": "openbkn-ee",
+      "parameters": []
+    },
+    "POST /api/bkn-agent/v1/handling-inputs/executions": {
+      "source": "openbkn-ee",
+      "parameters": []
+    },
+    "POST /api/bkn-agent/v1/metric-design/executions": {
+      "source": "openbkn-ee",
+      "parameters": []
+    },
+    "POST /api/bkn-backend/v1/bkns": {
+      "source": "bkn-foundry",
+      "parameters": [
+        "query:binding_policy",
+        "query:branch",
+        "query:catalog_id",
+        "query:confirm_clear_declarations",
+        "query:import_mode",
+        "query:new_datasets",
+        "query:strict_mode",
+        "query:validate_dependency"
+      ]
+    },
+    "POST /api/bkn-backend/v1/bkns/diff": {
+      "source": "bkn-foundry",
+      "parameters": []
+    },
+    "POST /api/bkn-backend/v1/bkns/diff/object-data-stats": {
+      "source": "bkn-foundry",
+      "parameters": []
+    },
+    "POST /api/bkn-backend/v1/knowledge-networks": {
+      "source": "bkn-foundry",
+      "parameters": [
+        "query:binding_policy",
+        "query:branch",
+        "query:confirm_clear_declarations",
+        "query:import_mode",
+        "query:strict_mode",
+        "query:validate_dependency"
+      ]
+    },
+    "POST /api/bkn-backend/v1/knowledge-networks/names": {
+      "source": "bkn-foundry",
+      "parameters": []
+    },
+    "POST /api/bkn-backend/v1/knowledge-networks/{}/action-schedules": {
+      "source": "openbkn-ee",
+      "parameters": ["query:branch"]
+    },
+    "POST /api/bkn-backend/v1/knowledge-networks/{}/action-schedules/{}/run": {
+      "source": "openbkn-ee",
+      "parameters": ["query:branch"]
+    },
+    "POST /api/bkn-backend/v1/knowledge-networks/{}/action-types": {
+      "source": "openbkn-ee",
+      "parameters": [
+        "header:x-http-method-override",
+        "query:branch",
+        "query:confirm_clear_declarations",
+        "query:import_mode",
+        "query:strict_mode"
+      ]
+    },
+    "POST /api/bkn-backend/v1/knowledge-networks/{}/action-types [GET]": {
+      "source": "openbkn-ee",
+      "parameters": [
+        "header:x-http-method-override",
+        "query:branch",
+        "query:confirm_clear_declarations",
+        "query:import_mode",
+        "query:strict_mode"
+      ]
+    },
+    "POST /api/bkn-backend/v1/knowledge-networks/{}/action-types/validation": {
+      "source": "openbkn-ee",
+      "parameters": [
+        "query:branch",
+        "query:confirm_clear_declarations",
+        "query:import_mode",
+        "query:strict_mode"
+      ]
+    },
+    "POST /api/bkn-backend/v1/knowledge-networks/{}/business-rules": {
+      "source": "openbkn-ee",
+      "parameters": []
+    },
+    "POST /api/bkn-backend/v1/knowledge-networks/{}/business-rules/{}/conversions": {
+      "source": "openbkn-ee",
+      "parameters": []
+    },
+    "POST /api/bkn-backend/v1/knowledge-networks/{}/business-rules/{}/links": {
+      "source": "openbkn-ee",
+      "parameters": []
+    },
+    "POST /api/bkn-backend/v1/knowledge-networks/{}/business-rules/{}/revisions/{}/restore": {
+      "source": "openbkn-ee",
+      "parameters": []
+    },
+    "POST /api/bkn-backend/v1/knowledge-networks/{}/business-terms": {
+      "source": "openbkn-ee",
+      "parameters": []
+    },
+    "POST /api/bkn-backend/v1/knowledge-networks/{}/business-terms/import": {
+      "source": "openbkn-ee",
+      "parameters": []
+    },
+    "POST /api/bkn-backend/v1/knowledge-networks/{}/business-terms/lookup": {
+      "source": "openbkn-ee",
+      "parameters": []
+    },
+    "POST /api/bkn-backend/v1/knowledge-networks/{}/business-terms/status": {
+      "source": "openbkn-ee",
+      "parameters": []
+    },
+    "POST /api/bkn-backend/v1/knowledge-networks/{}/capabilities": {
+      "source": "openbkn-ee",
+      "parameters": ["query:branch"]
+    },
+    "POST /api/bkn-backend/v1/knowledge-networks/{}/concept-groups": {
+      "source": "bkn-foundry",
+      "parameters": [
+        "query:branch",
+        "query:confirm_clear_declarations",
+        "query:import_mode",
+        "query:strict_mode",
+        "query:validate_dependency"
+      ]
+    },
+    "POST /api/bkn-backend/v1/knowledge-networks/{}/concept-groups/validation": {
+      "source": "bkn-foundry",
+      "parameters": [
+        "query:branch",
+        "query:confirm_clear_declarations",
+        "query:import_mode",
+        "query:strict_mode"
+      ]
+    },
+    "POST /api/bkn-backend/v1/knowledge-networks/{}/concept-groups/{}/object-types": {
+      "source": "bkn-foundry",
+      "parameters": ["query:branch", "query:strict_mode"]
+    },
+    "POST /api/bkn-backend/v1/knowledge-networks/{}/cypher-queries": {
+      "source": "bkn-foundry",
+      "parameters": ["query:branch"]
+    },
+    "POST /api/bkn-backend/v1/knowledge-networks/{}/draft/index": {
+      "source": "openbkn-ee",
+      "parameters": []
+    },
+    "POST /api/bkn-backend/v1/knowledge-networks/{}/draft/reset": {
+      "source": "openbkn-ee",
+      "parameters": ["header:idempotency-key"]
+    },
+    "POST /api/bkn-backend/v1/knowledge-networks/{}/events": {
+      "source": "openbkn-ee",
+      "parameters": []
+    },
+    "POST /api/bkn-backend/v1/knowledge-networks/{}/events/{}/{}": {
+      "source": "openbkn-ee",
+      "parameters": []
+    },
+    "POST /api/bkn-backend/v1/knowledge-networks/{}/object-metrics": {
+      "source": "openbkn-ee",
+      "parameters": ["query:branch"]
+    },
+    "POST /api/bkn-backend/v1/knowledge-networks/{}/object-metrics/preview": {
+      "source": "openbkn-ee",
+      "parameters": ["query:branch"]
+    },
+    "POST /api/bkn-backend/v1/knowledge-networks/{}/object-metrics/validate": {
+      "source": "openbkn-ee",
+      "parameters": ["query:branch"]
+    },
+    "POST /api/bkn-backend/v1/knowledge-networks/{}/object-metrics/{}/deprecate": {
+      "source": "openbkn-ee",
+      "parameters": ["query:branch", "query:version"]
+    },
+    "POST /api/bkn-backend/v1/knowledge-networks/{}/object-metrics/{}/publish": {
+      "source": "openbkn-ee",
+      "parameters": ["query:branch", "query:version"]
+    },
+    "POST /api/bkn-backend/v1/knowledge-networks/{}/object-metrics/{}/validate": {
+      "source": "openbkn-ee",
+      "parameters": ["query:branch", "query:version"]
+    },
+    "POST /api/bkn-backend/v1/knowledge-networks/{}/object-metrics/{}/versions": {
+      "source": "openbkn-ee",
+      "parameters": ["query:branch"]
+    },
+    "POST /api/bkn-backend/v1/knowledge-networks/{}/object-types": {
+      "source": "bkn-foundry",
+      "parameters": [
+        "header:x-http-method-override",
+        "query:branch",
+        "query:confirm_clear_declarations",
+        "query:import_mode",
+        "query:strict_mode"
+      ]
+    },
+    "POST /api/bkn-backend/v1/knowledge-networks/{}/object-types [GET]": {
+      "source": "bkn-foundry",
+      "parameters": [
+        "header:x-http-method-override",
+        "query:branch",
+        "query:confirm_clear_declarations",
+        "query:import_mode",
+        "query:strict_mode"
+      ]
+    },
+    "POST /api/bkn-backend/v1/knowledge-networks/{}/object-types/validation": {
+      "source": "bkn-foundry",
+      "parameters": [
+        "query:branch",
+        "query:confirm_clear_declarations",
+        "query:import_mode",
+        "query:strict_mode"
+      ]
+    },
+    "POST /api/bkn-backend/v1/knowledge-networks/{}/proxy-account/sync": {
+      "source": "bkn-foundry",
+      "parameters": []
+    },
+    "POST /api/bkn-backend/v1/knowledge-networks/{}/relation-type-paths": {
+      "source": "bkn-foundry",
+      "parameters": ["header:x-http-method-override", "query:branch"]
+    },
+    "POST /api/bkn-backend/v1/knowledge-networks/{}/relation-types": {
+      "source": "bkn-foundry",
+      "parameters": [
+        "header:x-http-method-override",
+        "query:branch",
+        "query:confirm_clear_declarations",
+        "query:import_mode",
+        "query:strict_mode"
+      ]
+    },
+    "POST /api/bkn-backend/v1/knowledge-networks/{}/relation-types [GET]": {
+      "source": "bkn-foundry",
+      "parameters": [
+        "header:x-http-method-override",
+        "query:branch",
+        "query:confirm_clear_declarations",
+        "query:import_mode",
+        "query:strict_mode"
+      ]
+    },
+    "POST /api/bkn-backend/v1/knowledge-networks/{}/relation-types/validation": {
+      "source": "bkn-foundry",
+      "parameters": [
+        "query:branch",
+        "query:confirm_clear_declarations",
+        "query:import_mode",
+        "query:strict_mode"
+      ]
+    },
+    "POST /api/bkn-backend/v1/knowledge-networks/{}/risk-types": {
+      "source": "bkn-foundry",
+      "parameters": ["header:x-http-method-override", "query:branch", "query:import_mode"]
+    },
+    "POST /api/bkn-backend/v1/knowledge-networks/{}/risk-types [GET]": {
+      "source": "bkn-foundry",
+      "parameters": ["header:x-http-method-override", "query:branch", "query:import_mode"]
+    },
+    "POST /api/bkn-backend/v1/knowledge-networks/{}/rule-checks": {
+      "source": "openbkn-ee",
+      "parameters": []
+    },
+    "POST /api/bkn-backend/v1/knowledge-networks/{}/validation": {
+      "source": "bkn-foundry",
+      "parameters": [
+        "query:branch",
+        "query:confirm_clear_declarations",
+        "query:import_mode",
+        "query:strict_mode"
+      ]
+    },
+    "POST /api/bkn-backend/v1/knowledge-networks/{}/value-types": {
+      "source": "bkn-foundry",
+      "parameters": ["query:branch", "query:import_mode"]
+    },
+    "POST /api/bkn-backend/v1/knowledge-networks/{}/versioning": {
+      "source": "openbkn-ee",
+      "parameters": ["header:idempotency-key", "header:prefer"]
+    },
+    "POST /api/bkn-backend/v1/knowledge-networks/{}/versions": {
+      "source": "openbkn-ee",
+      "parameters": ["header:idempotency-key", "header:prefer"]
+    },
+    "POST /api/bkn-backend/v1/knowledge-networks/{}/versions/{}/activate": {
+      "source": "openbkn-ee",
+      "parameters": ["header:idempotency-key"]
+    },
+    "POST /api/bkn-backend/v1/knowledge-networks/{}/versions/{}/deprecate": {
+      "source": "openbkn-ee",
+      "parameters": ["header:idempotency-key"]
+    },
+    "POST /api/bkn-backend/v1/knowledge-networks/{}/versions/{}/purge": {
+      "source": "openbkn-ee",
+      "parameters": ["header:idempotency-key"]
+    },
+    "POST /api/bkn-backend/v1/knowledge-networks/{}/versions/{}/restore": {
+      "source": "openbkn-ee",
+      "parameters": ["header:idempotency-key"]
+    },
+    "POST /api/bkn-backend/v1/proxy-accounts/reconcile": {
+      "source": "bkn-foundry",
+      "parameters": []
+    },
+    "POST /api/ontology-query/v1/knowledge-networks/{}/action-executions/{}/index-sync/retry": {
+      "source": "openbkn-ee",
+      "parameters": []
+    },
+    "POST /api/ontology-query/v1/knowledge-networks/{}/action-logs/{}/cancel": {
+      "source": "openbkn-ee",
+      "parameters": []
+    },
+    "POST /api/ontology-query/v1/knowledge-networks/{}/action-trial": {
+      "source": "openbkn-ee",
+      "parameters": ["query:branch", "query:draft_revision", "query:kn_version"]
+    },
+    "POST /api/ontology-query/v1/knowledge-networks/{}/action-types/{}": {
+      "source": "openbkn-ee",
+      "parameters": [
+        "header:x-http-method-override",
+        "query:branch",
+        "query:draft_revision",
+        "query:exclude_system_properties",
+        "query:include_type_info",
+        "query:kn_version"
+      ]
+    },
+    "POST /api/ontology-query/v1/knowledge-networks/{}/action-types/{}/execute": {
+      "source": "openbkn-ee",
+      "parameters": ["query:branch", "query:draft_revision", "query:kn_version"]
+    },
+    "POST /api/ontology-query/v1/knowledge-networks/{}/object-metrics/trial": {
+      "source": "openbkn-ee",
+      "parameters": ["query:branch"]
+    },
+    "POST /api/ontology-query/v1/knowledge-networks/{}/object-metrics/trial/drill-through": {
+      "source": "openbkn-ee",
+      "parameters": ["query:branch"]
+    },
+    "POST /api/ontology-query/v1/knowledge-networks/{}/object-metrics/{}/data": {
+      "source": "openbkn-ee",
+      "parameters": ["query:branch", "query:version"]
+    },
+    "POST /api/ontology-query/v1/knowledge-networks/{}/object-metrics/{}/data/drill-through": {
+      "source": "openbkn-ee",
+      "parameters": ["query:branch", "query:version"]
+    },
+    "POST /api/ontology-query/v1/knowledge-networks/{}/object-types/{}": {
+      "source": "bkn-foundry",
+      "parameters": [
+        "header:x-http-method-override",
+        "query:branch",
+        "query:channel",
+        "query:exclude_system_properties",
+        "query:ignore_local_index",
+        "query:include_logic_params",
+        "query:include_type_info"
+      ]
+    },
+    "POST /api/ontology-query/v1/knowledge-networks/{}/object-types/{}/properties": {
+      "source": "bkn-foundry",
+      "parameters": [
+        "header:x-http-method-override",
+        "query:branch",
+        "query:channel",
+        "query:exclude_system_properties",
+        "query:ignore_local_index",
+        "query:include_type_info"
+      ]
+    },
+    "POST /api/ontology-query/v1/knowledge-networks/{}/subgraph": {
+      "source": "bkn-foundry",
+      "parameters": [
+        "header:x-http-method-override",
+        "query:branch",
+        "query:channel",
+        "query:exclude_system_properties",
+        "query:ignore_local_index",
+        "query:include_logic_params",
+        "query:query_type"
+      ]
+    },
+    "POST /api/ontology-query/v1/knowledge-networks/{}/subgraph/objects": {
+      "source": "bkn-foundry",
+      "parameters": [
+        "query:branch",
+        "query:exclude_system_properties",
+        "query:ignore_local_index",
+        "query:include_logic_params",
+        "query:include_type_info"
+      ]
+    },
+    "PUT /api/bkn-backend/v1/knowledge-networks/{}": {
+      "source": "bkn-foundry",
+      "parameters": ["query:branch", "query:strict_mode"]
+    },
+    "PUT /api/bkn-backend/v1/knowledge-networks/{}/action-schedules/{}": {
+      "source": "openbkn-ee",
+      "parameters": ["query:branch"]
+    },
+    "PUT /api/bkn-backend/v1/knowledge-networks/{}/action-schedules/{}/status": {
+      "source": "openbkn-ee",
+      "parameters": ["query:branch"]
+    },
+    "PUT /api/bkn-backend/v1/knowledge-networks/{}/action-types/{}": {
+      "source": "openbkn-ee",
+      "parameters": ["header:if-match", "query:branch", "query:strict_mode"]
+    },
+    "PUT /api/bkn-backend/v1/knowledge-networks/{}/business-knowledge/settings": {
+      "source": "openbkn-ee",
+      "parameters": []
+    },
+    "PUT /api/bkn-backend/v1/knowledge-networks/{}/business-rules/{}": {
+      "source": "openbkn-ee",
+      "parameters": []
+    },
+    "PUT /api/bkn-backend/v1/knowledge-networks/{}/business-terms/{}": {
+      "source": "openbkn-ee",
+      "parameters": []
+    },
+    "PUT /api/bkn-backend/v1/knowledge-networks/{}/concept-groups/{}": {
+      "source": "bkn-foundry",
+      "parameters": ["query:branch", "query:strict_mode"]
+    },
+    "PUT /api/bkn-backend/v1/knowledge-networks/{}/object-metrics/{}": {
+      "source": "openbkn-ee",
+      "parameters": ["header:if-match", "query:branch", "query:version"]
+    },
+    "PUT /api/bkn-backend/v1/knowledge-networks/{}/object-types/{}": {
+      "source": "bkn-foundry",
+      "parameters": ["query:branch", "query:strict_mode"]
+    },
+    "PUT /api/bkn-backend/v1/knowledge-networks/{}/object-types/{}/data_properties/{}": {
+      "source": "bkn-foundry",
+      "parameters": ["query:branch", "query:strict_mode"]
+    },
+    "PUT /api/bkn-backend/v1/knowledge-networks/{}/relation-types/{}": {
+      "source": "bkn-foundry",
+      "parameters": ["query:branch", "query:strict_mode"]
+    },
+    "PUT /api/bkn-backend/v1/knowledge-networks/{}/risk-types/{}": {
+      "source": "bkn-foundry",
+      "parameters": ["query:branch"]
+    },
+    "PUT /api/bkn-backend/v1/knowledge-networks/{}/value-types/{}": {
+      "source": "bkn-foundry",
+      "parameters": ["query:branch"]
+    }
+  }
+}

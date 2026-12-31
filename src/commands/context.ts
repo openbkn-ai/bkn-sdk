@@ -113,6 +113,11 @@ export function contextCommand(): Command {
     )
     .option("--no-schema-brief", "full schema: adds property comments, primary keys and tags")
     .option("--include-columns", "add each data property's physical column name (mapped_field)")
+    .option(
+      "--field-scope <scope>",
+      "properties of wide object types: relevant (server default; the rest by name in `omitted_data_properties`) | all",
+      oneOf("--field-scope", ["relevant", "all"] as const),
+    )
     .option("--rerank", "re-rank relation types (the server default)")
     .option("--no-rerank", "skip relation-type re-ranking")
     .option("--rerank-model <name>", "override the deploy's rerank model (operators only)")
@@ -130,6 +135,7 @@ export function contextCommand(): Command {
         enableRerank: opts.rerank,
         rerankModel: opts.rerankModel,
         includeColumns: opts.includeColumns,
+        fieldScope: opts.fieldScope,
       });
       printJson(data, outputOptions(cmd));
     });
@@ -318,13 +324,16 @@ Supported: several MATCH clauses and comma-separated paths, OPTIONAL MATCH (one
 relationship); -[:R]->, <-[:R]- and undirected -[:R]-; WHERE with comparisons, IN,
 IS NULL, AND/OR/NOT, string predicates and \$name parameters; RETURN with aliases,
 DISTINCT, count/sum/avg/min/max (grouping by the other returned columns), arithmetic,
-CASE, coalesce and date()/datetime(); collect + size; WITH after the MATCHes, more
-than one if needed (only the first may aggregate); UNION / UNION ALL; ORDER BY, SKIP,
-LIMIT.
-Refused with the construct and its position: variable-length paths, UNWIND, ORDER BY /
-SKIP / LIMIT on WITH, aggregating again after the first WITH, writes. A query holds at
-most 8 relationships and 9 nodes; without LIMIT it returns 1000 rows, and LIMIT may
-not exceed 10000.
+CASE, coalesce and date()/datetime(); collect + size; UNION / UNION ALL; ORDER BY,
+SKIP, LIMIT. Dates: o.placed_at.year, .month and .day are integers to filter and group
+by; o.placed_at + duration({days: 30}) shifts a date, duration.inDays(a, b).days counts
+days. WITH, one or several: aggregate then filter, aggregate the groups again (WITH r,
+c, sum(x) AS total RETURN r, avg(total) AS mean), keep the first rows with ORDER BY and
+LIMIT, or pass nodes or values on to the next MATCH (OPTIONAL MATCH too, after a WITH
+that passes nodes on).
+Refused with the construct and its position: variable-length paths, UNWIND, WITH *, an
+aggregate inside an aggregate, writes. A query holds at most 8 relationships and 9
+nodes; without LIMIT it returns 1000 rows, and LIMIT may not exceed 10000.
 
 Modelled metrics go through \`query-metric\`. The same query runs outside any Trace
 session through \`openbkn bkn cypher\`.`,

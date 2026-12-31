@@ -54,7 +54,7 @@ export interface ValidationResult {
   warnings: string[];
 }
 
-interface Frontmatter {
+export interface Frontmatter {
   type?: string;
   id?: string;
   name?: string;
@@ -77,7 +77,7 @@ const DATE_MASK_GRANULARITIES: Readonly<Record<string, ReadonlySet<string>>> = {
 const PRINTABLE_CODE_POINT = /^[\p{L}\p{M}\p{N}\p{P}\p{S}\p{Zs}]$/u;
 
 /** Parse a leading `--- ... ---` YAML-ish frontmatter block (flat scalars only). */
-function parseFrontmatter(text: string): Frontmatter | null {
+export function parseFrontmatter(text: string): Frontmatter | null {
   if (!text.startsWith("---")) return null;
   const end = text.indexOf("\n---", 3);
   if (end === -1) return null;
@@ -90,7 +90,7 @@ function parseFrontmatter(text: string): Frontmatter | null {
   return fm;
 }
 
-function bknFiles(dir: string): string[] {
+export function bknFiles(dir: string): string[] {
   if (!existsSync(dir) || !statSync(dir).isDirectory()) return [];
   return readdirSync(dir)
     .filter((f) => f.endsWith(".bkn"))
@@ -300,7 +300,7 @@ function validateMarkdownTables(text: string, rel: string, kind: BknTableKind): 
   return errors;
 }
 
-function markdownSection(text: string, heading: string): string | undefined {
+export function markdownSection(text: string, heading: string): string | undefined {
   const pattern = new RegExp(`^###\\s+${heading}\\s*$`, "m");
   const match = pattern.exec(text);
   if (!match) return undefined;
@@ -309,7 +309,7 @@ function markdownSection(text: string, heading: string): string | undefined {
   return next ? after.slice(0, next.index) : after;
 }
 
-function markdownTable(section: string): Array<Record<string, string>> {
+export function markdownTable(section: string): Array<Record<string, string>> {
   const lines = section
     .split("\n")
     .map((line) => line.trim())
@@ -474,14 +474,14 @@ function endpointRefs(text: string): Array<{ source: string; target: string }> {
   return refs;
 }
 
-const CAPABILITY_LISTS = {
+export const CAPABILITY_LISTS = {
   skills: "skill",
   functions: "function",
   mcp_tools: "mcp_tool",
   knowledge_bases: "knowledge_base",
 } as const;
 
-function field(entry: Record<string, unknown>, key: string): string {
+export function field(entry: Record<string, unknown>, key: string): string {
   const value = entry[key];
   return value === undefined || value === null ? "" : String(value).trim();
 }
@@ -585,7 +585,7 @@ function checkCapabilities(text: string, warnings: string[]): CapabilityCheck {
 }
 
 /** True when network.bkn declares `bkn_spec` 3.0 (`3`, `3.0` or `3.0.x`; YAML may read `3.0` as 3). */
-function declaresSpec3(networkText: string): boolean {
+export function declaresSpec3(networkText: string): boolean {
   const end = networkText.indexOf("\n---", 3);
   if (!networkText.startsWith("---") || end === -1) return false;
   try {

@@ -5,7 +5,7 @@
  * Thin fetch wrapper: explicit timeout, auth headers, JSON in/out, typed errors.
  * The single choke point for every backend call — resources build on this.
  */
-import { tokenExpiresAtMs } from "../auth/jwt.js";
+import { EXPIRY_SKEW_MS, tokenExpiresAtMs } from "../auth/jwt.js";
 import { refreshAccessToken } from "../auth/oauth.js";
 import type { RequestContext } from "../types.js";
 import { baseUrlForDisplay } from "../utils/base-url.js";
@@ -280,7 +280,8 @@ function requiredAction(body: string): string | undefined {
 /**
  * In-flight refresh per context. The platform rotates refresh tokens, so two
  * concurrent requests refreshing with the same one would have the second
- * rejected — and a replayed refresh token can revoke the whole session.
+ * rejected — and a replayed refresh token can revoke the whole session. This
+ * covers one process; a stored login's `renew` covers the others.
  */
 const refreshing = new WeakMap<RequestContext, Promise<boolean>>();
 
@@ -298,16 +299,13 @@ async function refreshOnce(ctx: RequestContext): Promise<boolean> {
   const refresh = ctx.refresh;
   if (!refresh) return false;
   try {
-    const t = await refreshAccessToken(
-      ctx.baseUrl,
-      refresh.refreshToken,
-      refresh.clientId,
-      ctx.insecure,
-    );
+    const t = refresh.renew
+      ? await refresh.renew(ctx.token)
+      : await refreshAccessToken(ctx.baseUrl, refresh.refreshToken, refresh.clientId, ctx.insecure);
     ctx.token = t.accessToken;
     if (t.refreshToken) refresh.refreshToken = t.refreshToken;
     refresh.expiresAt = t.expiresAt;
-    refresh.persist(t);
+    refresh.persist?.(t);
     return true;
   } catch {
     return false; // surface the original 401
@@ -322,9 +320,6 @@ export function renewAfter401(ctx: RequestContext, sentToken: string): Promise<b
   if (ctx.token !== sentToken) return Promise.resolve(true);
   return tryRefresh(ctx);
 }
-
-/** Renew this long before expiry, so a token cannot lapse between check and use. */
-const EXPIRY_SKEW_MS = 60_000;
 
 /**
  * Renew a stored-credential token that is expired or about to be, before the

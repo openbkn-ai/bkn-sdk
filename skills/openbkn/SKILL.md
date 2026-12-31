@@ -2,23 +2,24 @@
 name: openbkn
 description: >-
   操作 BKN（Business Knowledge Network）平台的统一 CLI `openbkn` —— 知识网络
-  构建/查询（Schema：对象/关系/行动类型、指标、概念组；实例与语义搜索；
+  构建/查询（Schema：对象/关系/行动类型、指标、概念组；业务规则与术语表；实例与语义搜索；
   push/pull/validate；从 Vega Catalog 建网）、资源、Vega Catalog 与
-  索引构建任务、Context Loader（MCP 检索）、模型工厂（大模型/小模型 CRUD、OpenAI 兼容对话/embedding/
-  rerank）、Skill 注册（zip 注册/下载/安装 + 生命周期）、Toolbox/Tool（上传、
+  索引构建任务、Context Loader（MCP 检索）、模型工厂（大模型/小模型、对话/embedding/
+  rerank）、Skill 注册、Toolbox/Tool（上传、
   导入导出、调用）、BKN Trace（第三方 Agent 受管
-  Conversation / Interaction / Operation、拉取 spans、用符号
-  规则 + LLM rubric 判定诊断一条 trace、scan、eval-set 构建、schema 校验）、
+  Conversation / Interaction / Operation、
+  诊断、scan、eval-set 构建、schema 校验）、
   站内通知（我的通知列表、未读数、已读/删除/回收站）、
+  知识网络评测、
   以及运营面（`openbkn admin`：组织/用户/角色 CRUD、行过滤策略、审计、模型管理）与认证
   （token + OAuth 密码/浏览器）。
   当用户提到：知识网络 / 知识图谱 / 对象类 / 关系 / 行动 / 指标 metric /
-  语义搜索 / 建索引 / create-from-catalog / 大模型 / 小模型 /
+  业务规则 / 规则库 / 术语 / 术语库 / 语义搜索 / 建索引 / create-from-catalog / 大模型 / 小模型 /
   embedding / rerank / Skill / 技能包 /
   toolbox / 工具箱 / tool / api / OpenAPI 工具 / 函数工具 / function /
   sandbox / 沙箱 / 沙箱函数 / 生成函数代码 /
   trace / 证据链 / diagnose /
-  eval-set / Vega / Catalog / 数据源 / 组织 / 用户 / 角色 / 审计 audit /
+  eval-set / 评测 / eval / 评测规则 / Vega / Catalog / 数据源 / 组织 / 用户 / 角色 / 审计 audit /
   AppKey / api-key / bak_ 凭据 / 签发 key / 撤销 key / 站内通知 / 通知 / notification /
   未读 / 铃铛 / MCP Server / mcp /
   Cypher / 挂载能力 / capability attach / Context Loader / 检索 / vega sql /
@@ -86,7 +87,7 @@ openbkn auth status | whoami | token | list | use <url> | switch <url> <user> | 
 | `config` | 平台 CLI 配置 | `config show` / `config set <key> <value>` |
 | `appkey` | 用户自助签发的 AppKey（`bak_` 长期凭据，仅 Context Loader 可用） | `list`、`create --name <s> [--expire-days <n> \| --expires-at <rfc3339> \| --never-expire]`（明文 `key` **只返回一次**）、`regenerate <id>`（轮换：同 id 出新 key，旧 key 立即失效）、`revoke <id>`、`admin list [--owner-id]`/`admin revoke <id>` |
 | `notification`（别名 `notify`） | 当前用户自己的站内通知（Studio 铃铛背后的列表，平台 0.3.0 起） | `list [--filter all\|unread\|trash] [--q] [--source] [--limit] [--cursor]`、`summary`（未看/未读数）、`seen <until-id>`、`read <ids...>`/`read --all [--until-id]`、`unread`/`delete`/`restore <ids...>`、`purge <ids...>`/`purge --all --yes`（永久删除）；写操作返回 `{updated}`，重复执行无害 |
-| `bkn` | 知识网络 + Schema + 查询 + 本地包 | `list`/`get`/`search`/`stats`/`export`、`object-type/relation-type list/get/create/update/delete`、`concept-group …`、**[专业版]** `action-type …`（list/get/create/update/delete/query/execute）、`object-metric …`、`capability list/attach/detach`、`action-log/action-schedule …`、`subgraph`、`relation-type-paths`、`resources`、`push <dir>`/`pull <kn> [dir]`、`validate <dir>`、`create-from-catalog <catalog> --name … --pk-map t:col` |
+| `bkn` | 知识网络 + Schema + 查询 + 本地包 | `list`/`get`/`search`/`stats`/`export`、概念模型 `object-type`/`relation-type`/`value-type`/`risk-type`/`concept-group …`（增删改查、按条件搜索、平台校验、样例数据）、`check`/`diff`/`overview-graph`、**[专业版]** 动力模型 `action-type …`（增删改查、试算、执行）、`action-log`/`action-schedule …`、`event …`（事件查看、上报、处理）、`object-metric …`、`capability list/attach/detach`、`version …`（草稿、发布、启用版本）、`business-rule …`（业务规则：增删改查、关联对象类/行动类、历史与恢复、AI 起草）、`business-term …`（术语表：增删改查、确认/停用、批量导入、AI 起草）、`subgraph`、`relation-type-paths`、`resources`、`push <dir>`（要在平台上存数据、又没有数据表时，加 `--new-datasets`，由平台建好存储）/`pull <kn> [dir]`、`validate <dir>`、`create-from-catalog <catalog> --name … --pk-map t:col` |
 | `resource` | Vega-backend 资源 | `list`/`get`/`find --name`/`query`/`delete` |
 | `vega` | Catalog + 资源 + 索引构建 + SQL | `catalog list/get/stats`、`catalog resources`、`resource create/update/delete/build`、`build-task list/get/start/stop/delete`、`connector-type list/get`、`index-capabilities`、`sql --query "<sql>"`（直连 MySQL/PG/OpenSearch，SQL 用 `{{resource-id}}` 占位） |
 | `context` | Context Loader（MCP 检索） | `info`/`tools <kn>`、`kn-detail`/`object-types`/`relation-types`、`search-schema <kn> "<q>"`、`query-object-instance`/`query-instance-subgraph`/`explore-subgraph`/`get-logic-properties`、**[专业版]** `query-metric`/`get-action-info --args '<json>'`、`run-cypher --query`、`search-capabilities`、`tool-call <kn> <tool> --args`、`conversation [--forget]`。第三方 Agent 业务问答用 MCP `bkn_start_interaction`/`bkn_finish_interaction`；CLI 未带受管上下文时自己开一次托管会话并记住 |
@@ -99,10 +100,11 @@ openbkn auth status | whoami | token | list | use <url> | switch <url> <user> | 
 | `api` | **[专业版]** 已注册的 OpenAPI 工具（`--type openapi` 箱子） | `import <spec> --toolbox <id>`（JSON/YAML，`failure_count` 非零则非零退出）/`list`/`get`/`update`/`delete`、`enable`/`disable`、`debug`/`execute`。流程 import → enable → `toolbox publish` → execute |
 | `tool` | **[专业版]** 类型无关的高级入口（兼容旧自动化） | `create <file> --toolbox <id> [--type openapi]`/`upload <spec>`/`list`/`get`/`update`/`delete`、`enable`/`disable`、`execute`/`debug`；新流程优先用 `function` / `api` |
 | `trace` | BKN Trace | `get`、`search`、`diagnose <conv> [--llm]`（符号规则 + LLM rubric + synthesizer）、`scan <conv,…>`、`eval-set build <queries>`、`schema validate <file>` |
+| `eval` | **[专业版]** 知识网络评测 | `capabilities`/`rules`/`resources`、`match-rule`/`update-rules`（改规则库）、`preview-rules`/`save-rules`（由规则生成用例）、`create-suite`、`preview-run`/`start-run`、`list-runs`/`get-run`/`run-cases` |
 | `admin` | 运营 | `org/user/role …` CRUD + `reset-password`、`row-filter get/apply/delete/explain`（**[企业版]** 行过滤策略）、`role create/update/delete/grant-perm/revoke-perm`（**[专业版]** 自定义角色写入与角色权限）、`license show/import/receipt/activate/remove/fingerprint`（集群授权）、`audit list`、`llm/small-model …`、`auth …`、`config`、`call` |
 | `call`（别名 `curl`） | 通用 API 透传 | `call <url> [-X POST] [-d '<json>']` |
 
-**专业版命令**：表中标 **[专业版]** 的命令，其平台能力从 0.2.2 起属于 Professional 版（执行工厂、行动类、对象指标、事件类、能力挂载、草稿/版本）。社区版平台没有这些路由；`openbkn` 先读 `/api/safe/v1/capabilities` 的 `edition`（每次调用只读一次），在社区版上把 404 报成 “… require the Professional edition; this platform is Community.”，在专业版及以上行为不变。命令名与参数不变。Context Loader 的 `execute_action`/`get_action_*`/`list_action_executions`、`query_metric`/`drill_through_metric`、`execute_tool`、Skill 读取与执行、`run_code`/`run_shell` 同属专业版；社区版的 `tools/list` 里没有它们，`tool-call` 调用会报工具不存在。
+**专业版命令**：表中标 **[专业版]** 的命令，其平台能力从 0.2.2 起属于 Professional 版（执行工厂、行动类、对象指标、事件类、能力挂载、草稿/版本、业务规则与术语表）。社区版平台没有这些路由；`openbkn` 先读 `/api/safe/v1/capabilities` 的 `edition`（每次调用只读一次），在社区版上把 404 报成 “… require the Professional edition; this platform is Community.”，在专业版及以上行为不变。命令名与参数不变。Context Loader 的 `execute_action`/`get_action_*`/`list_action_executions`、`query_metric`/`drill_through_metric`、`execute_tool`、Skill 读取与执行、`run_code`/`run_shell` 同属专业版；社区版的 `tools/list` 里没有它们，`tool-call` 调用会报工具不存在。
 
 **按需深入**：需要某命令的完整参数时运行 `openbkn <group> <sub> --help`，或读对应的速查参考。
 
@@ -111,7 +113,7 @@ openbkn auth status | whoami | token | list | use <url> | switch <url> <user> | 
 
 **本 CLI 暂未覆盖的平台能力**（别猜命令，直接用 `openbkn call` 打原始接口）：
 
-- Agent 运行时 `bkn-agent`（`/api/bkn-agent/v1/agents`、`/chat`、`/run`、`/tasks`、`/prompts`）
+- Agent 运行时 `bkn-agent`（`/api/bkn-agent/v1/agents`、`/chat`、`/run`、`/tasks`、`/prompts`）；规则、术语、指标和处理输入的起草已有命令，见 [bkn.md](references/bkn.md)
 - 执行工厂 MCP 的写入、Market 与调用面（`/api/agent-operator-integration/v1/mcp`）
 - Skill 索引构建任务（`/api/agent-operator-integration/v1/skills/index/build`）
 - `openbkn call /api/<service>/v1/... [-X POST] [-d '<json>']` 会自动注入认证头
@@ -130,7 +132,7 @@ openbkn auth status | whoami | token | list | use <url> | switch <url> <user> | 
 | 认证 / 会话 / 多用户 | [auth.md](references/auth.md) |
 | AppKey 签发 / 撤销（`bak_`） | [appkey.md](references/appkey.md) |
 | 站内通知（我的通知） | [notification.md](references/notification.md) |
-| 知识网络 + Schema + 查询 + 建网 | [bkn.md](references/bkn.md) |
+| 知识网络 + Schema + 业务规则/术语表 + 查询 + 建网 | [bkn.md](references/bkn.md) |
 | 模型工厂 | [model.md](references/model.md) |
 | Vega Catalog + 索引构建 | [vega.md](references/vega.md) |
 | vega-backend 资源 | [resource.md](references/resource.md) |
@@ -142,6 +144,7 @@ openbkn auth status | whoami | token | list | use <url> | switch <url> <user> | 
 | Sandbox / Function（代码→函数工具） | [function.md](references/function.md) |
 | Python 里读知识网络（bkn-osdk） | [osdk.md](references/osdk.md) |
 | BKN Trace（diagnose / eval-set） | [trace.md](references/trace.md) |
+| 知识网络评测（规则库 / Suite / 运行） | [eval.md](references/eval.md) |
 | 运营（org/user/role/row-filter/audit） | [admin.md](references/admin.md) |
 | 通用 API 透传 | [call.md](references/call.md) |
 

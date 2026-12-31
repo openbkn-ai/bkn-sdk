@@ -130,6 +130,7 @@ export {
   ManagedToolError,
   type ManagedToolResult,
   type SchemaConceptKind,
+  type SchemaFieldScope,
   type SearchSchemaOptions,
   type SearchSchemaScope,
   type ToolCallOptions,
@@ -402,25 +403,75 @@ export type {
 } from "./resources/documents.js";
 export type {
   ConstructionAssistantInput,
+  ConstructionAssistantExecutionInput,
+  ConstructionAssistantPlan,
+  ConstructionAssistantPlanInput,
   ConstructionBuildInput,
   ConstructionConfiguration,
+  ConstructionConceptCorrection,
+  ConstructionConceptReread,
+  ConstructionConceptRereadPreview,
   ConstructionDelivery,
   ConstructionDimension,
   ConstructionDimensionInput,
   ConstructionFileRef,
+  ConstructionFileText,
+  ConstructionFileRecordTemplate,
+  ConstructionFileRecordPreview,
+  ConstructionIssueAction,
+  ConstructionLink,
+  ConstructionLinkEdit,
+  ConstructionLinkPage,
   ConstructionModel,
+  ConstructionModelBudget,
   ConstructionPackage,
   ConstructionProject,
   ConstructionProjectListQuery,
+  ConstructionPropertyEdit,
   ConstructionPublishInput,
+  ConstructionRecord,
+  ConstructionRecordChanges,
+  ConstructionRecordEdit,
+  ConstructionRecordPage,
+  ConstructionRecordProperty,
+  ConstructionRecordPropertyType,
+  ConstructionRecordQuery,
   ConstructionRelease,
   ConstructionScenarios,
+  ConstructionScopedWorkflowInput,
+  ConstructionTask,
+  ConstructionTaskListQuery,
+  ConstructionTaskPage,
   ConstructionValidationInput,
   ConstructionWorkflow,
   ConstructionWorkflowInput,
   CreateConstructionProject,
 } from "./resources/project-construction.js";
-export type { ActionTypeList, KnReadOptions } from "./api/knowledge-networks.js";
+export type {
+  ConstructionAssistantEvent,
+  ConstructionAssistantStreamOptions,
+} from "./api/project-construction.js";
+export type {
+  AnalysisInput,
+  AnalysisKind,
+  AnalysisList,
+  AnalysisListOptions,
+  AnalysisResult,
+  GraphAnalysis,
+  UpdateAnalysisInput,
+} from "./api/workshop.js";
+export type * from "./api/business-rules.js";
+export type * from "./api/business-terms.js";
+export type { ActionTypeList } from "./api/knowledge-networks.js";
+export type { DraftWriteOptions, KnReadOptions } from "./api/bkn-backend.js";
+export type * from "./api/kn-modelling.js";
+export { DraftRunError } from "./api/kn-drafting.js";
+export type {
+  BusinessKnowledgeDraftRequest,
+  DraftResult,
+  HandlingInputsDraftRequest,
+  MetricDraftRequest,
+} from "./api/kn-drafting.js";
 
 export type * from "./api/object-metric-definition.js";
 export {

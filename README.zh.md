@@ -61,7 +61,9 @@ openbkn admin org list
 openbkn admin role list
 
 # 任意端点的原始透传
-openbkn call /api/bkn-backend/v1/knowledge-networks
+openbkn call /api/bkn-backend/v1/knowledge-networks --timeout 90
+# 每个非空行对应一条响应，按顺序处理。仅接受 /api/ 路径，可选 method 和字符串 data。失败后继续处理后续行，存在失败时退出码为 1。
+echo '{"url":"/api/bkn-backend/v1/health"}' | openbkn call --batch
 
 # 返回 MCP 工具结果及其已校验的 BKN Trace Receipt
 openbkn --json context tool-call <kn-id> <tool-name> --args '{"k":"v"}' --receipt
@@ -304,14 +306,56 @@ BKN SDK 是 OpenBKN 项目的一部分，采用 **Apache License, Version 2.0**�
 
 `bkn.kn.versions(knId)` 读取版本状态、发布或重置草稿。`bkn.kn.draft(knId)` 提供显式草稿写入，更新和删除需携带定义修订号。
 列表和详情可用 `knVersion` 读取草稿或历史版本，事件与规则检查通过 `bkn.kn.events(knId)` 访问。
+`bkn.kn.businessRules(knId)` 和 `bkn.kn.businessTerms(knId)` 创建和维护随知识网络交给 Agent 的业务规则与术语表。
+`bkn.kn.drafting(knId)` 让模型起草规则、术语、指标和处理输入，只返回建议，不保存。
 专业版及以上可用 `bkn.project.list()` 查看项目，用
 `bkn.project.create({ name })` 创建项目，用
 `bkn.project.forProject(projectId)` 读取和管理已有项目。该入口覆盖来源配置、构建进度、
-文件抽取、候选草稿、本轮验证、发布和助手历史。验证与发布使用当前项目的
+文件抽取、候选草稿、本轮验证、发布和助手历史。指定数据源范围构建使用
+`startScopedWorkflow`，标准构建使用 `startWorkflow`。任务进度通过
+`listTasks`、`getTaskProgress` 和 `getTask` 查询，问题处理和重试由调用方显式发起。
+项目助手的流式执行使用 `startAssistantExecution`，操作方案由
+`prepareAssistantPlan` 生成并通过 `executeAssistantPlan` 确认执行。
+验证与发布使用当前项目的
 `round` 和 `draft_revision`。调用 `publish` 前先读取 `getDelivery()`，核对发布
 资格和验证提示，再提交版本说明。发布结果待定时，先查看交付状态，再调用
 `retryPublication` 重试已记录的请求。
 
+文件构建可用 `openbkn project create <name>` 新建项目，通过
+`openbkn project configure <project-id> --body-file config.json` 提交完整配置。
+配置会替换原有来源和需求。文件列表放在 `config.files` 中，每项包含名称、
+知识库 ID、文件 ID 和内容版本。用 `openbkn project get <project-id> --json`
+读取当前轮次、草稿修订和文件列表。构建选择文件示例如下。
+
+```json
+{"round":1,"draft_revision":0,"file_refs":[{"base_id":5,"file_id":12,"content_version_id":"37"}]}
+```
+
+`openbkn project build <project-id> --body-file selection.json` 只构建选中的文件版本。
+只抽取概念时使用 `extract`。通过 `progress`、`tasks`、`issues` 查询进度和问题，
+再用 `draft`、`records`、`links` 核对草稿。按最新轮次和修订执行 `validate`，
+用 `delivery` 查看结果。完整命令见 `openbkn project --help`。
+
+在支持原文读取的服务上，使用 `openbkn project file-text <project-id> --body-file file.json`
+读取一份固定版本的文件，可用 `block_ids` 指定原文段落。继续读取时沿用相同范围，
+将返回的 `next_offset` 作为 `offset`。文件处理中用 `workflow` 返回的执行 ID
+调用 `stop`，重试时用 `tasks` 返回的任务 ID 调用 `retry`。
+
 `bkn.project.modelExtractions(projectId)` 已标记为旧版方法，适用于 v0.2.x 服务。
 新版项目接入使用 `extractFileConcepts`、`buildFileModel` 和 `buildFileInstances`，
-并传入文件的固定内容版本。`bkn.knowledgeBase` 可列出知识库、文档、连接及来源。
+并传入文件的固定内容版本。概念抽取返回已受理的构建流程，完成后读取概念和任务状态。
+文件用途由 `changeFilePurposes` 接收明确确认的用途及当前项目更新时间。
+`bkn.knowledgeBase` 可列出知识库、文档、连接及来源。
+
+**0.3.0 预发布版迁移说明。** 已使用早期 0.3.0 开发构建的调用方需处理
+`extractFileConcepts` 返回的工作流，使用 `changeFilePurposes` 替代已退役的
+`suggestFilePurposes`，选择抽取工作流时将 `file_extraction` 设置为
+`"concepts"` 或 `"instances"`。以上项目构建方法均在 0.2.2 正式版发布后引入。
+
+企业版及以上可通过 `bkn.workshop.listNetworkAnalyses(knId, { kind: ["graph"] })`
+列出图谱探索画布，并通过 `getAnalysis`、`createAnalysis`、`updateAnalysis`、
+`copyAnalysis` 等接口进行管理。更新画布时传入已读取的修订号，并根据需要显式保留
+不可见节点和聚合组。
+
+创建知识网络时可设置 `mcpIgnoreLocalIndex: true`，使 MCP 的精确实例查询回源。
+CLI 入口为 `openbkn bkn create <name> --mcp-ignore-local-index true`。

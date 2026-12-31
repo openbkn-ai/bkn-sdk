@@ -75,7 +75,9 @@ openbkn admin org list
 openbkn admin role list
 
 # Raw passthrough to any endpoint
-openbkn call /api/bkn-backend/v1/knowledge-networks
+openbkn call /api/bkn-backend/v1/knowledge-networks --timeout 90
+# One response per nonblank line, in order. Use a /api/ path and optional method and string data. A failed line does not stop later requests. Exit code 1 indicates failures.
+echo '{"url":"/api/bkn-backend/v1/health"}' | openbkn call --batch
 
 # Return an MCP tool result with its validated BKN Trace receipt
 openbkn --json context tool-call <kn-id> <tool-name> --args '{"k":"v"}' --receipt
@@ -362,7 +364,10 @@ Use `bkn.kn.versions(knId)` to read versioning state, publish or reset a draft.
 Use `knVersion` to select a historical version or a draft when reading a schema.
 `bkn.kn.draft(knId)` performs explicit draft writes and requires a definition
 revision for replacement and removal. `bkn.kn.events(knId)` covers the event
-ledger and rule checks.
+ledger and rule checks. `bkn.kn.businessRules(knId)` and
+`bkn.kn.businessTerms(knId)` build and maintain the business rules and the
+glossary agents receive with the network. `bkn.kn.drafting(knId)` lets a model
+propose rules, terms, metrics and handling inputs; it saves nothing.
 
 For project construction on Professional and higher editions, use
 `bkn.project.list()`, `bkn.project.create({ name })` or open an existing project
@@ -375,9 +380,37 @@ const delivery = await project.getDelivery();
 console.log(current.round, current.draft_revision, delivery.can_publish);
 ```
 
+For a file-only project, use `openbkn project create <name>` and
+`openbkn project configure <project-id> --body-file config.json`. Configuration
+replaces all sources and requirements. Supply a complete `{goal, config}` with
+`config.files` containing each file's name, base ID, file ID and content version.
+Read the current project with `openbkn project get <project-id> --json`. Use its
+round and draft revision in a selection file, for example:
+
+```json
+{"round":1,"draft_revision":0,"file_refs":[{"base_id":5,"file_id":12,"content_version_id":"37"}]}
+```
+
+`openbkn project build <project-id> --body-file selection.json` starts a scoped
+workflow for those files only. Use `extract` instead for concepts alone.
+Check `progress`, `tasks` and `issues` before retrying a lost response. Inspect
+`draft`, `records` and `links`, then run `validate` with the latest round and
+revision. Use `delivery` to check results. See `openbkn project --help`.
+
+On servers that support original text reads, use `openbkn project file-text <project-id>
+--body-file file.json` with one pinned file reference, optionally including `block_ids`.
+To continue a partial response, pass `next_offset` as `offset` with the same selection.
+Use the execution ID from `workflow` for `stop` during file processing and the task ID
+from `tasks` for `retry`.
+
 The project resource covers configuration and source changes, workflow progress,
 file extraction, candidate models, validation, publication and assistant
-history. For revision-bound operations, use the latest project's `round` and
+history. Use `startScopedWorkflow` for an explicit table/file selection and
+`startWorkflow` for the standard workflow. Read progress via `listTasks`,
+`getTaskProgress` and `getTask`; issue actions and retries are explicit.
+Use `startAssistantExecution` to consume assistant SSE events and
+`prepareAssistantPlan` / `executeAssistantPlan` to confirm an operation.
+For revision-bound operations, use the latest project's `round` and
 `draft_revision`. Validation results are advisory. Read delivery state and
 review its warnings before calling `publish` with release notes. If the result
 is pending, inspect delivery state before calling `retryPublication`.
@@ -385,8 +418,25 @@ is pending, inspect delivery state before calling `retryPublication`.
 `bkn.project.modelExtractions(projectId)` is deprecated and applies to the
 legacy v0.2.x service. On construction deployments, use `extractFileConcepts`,
 `buildFileModel` and `buildFileInstances` with the source's pinned content
-version. `bkn.knowledgeBase` lists the datasets, documents, connections and
+version. Concept extraction returns an accepted workflow; read its progress and
+file concepts after completion. Use `changeFilePurposes` with the explicitly
+confirmed purpose and current project timestamp. `bkn.knowledgeBase` lists the datasets, documents, connections and
 sources visible to the authenticated caller.
+
+**0.3.0 preview migration.** Users of earlier 0.3.0 development builds must
+handle the workflow returned by `extractFileConcepts`, use
+`changeFilePurposes` in place of the retired `suggestFilePurposes`, and supply
+`"concepts"` or `"instances"` for `file_extraction` when selecting an extraction
+workflow. These construction methods were introduced after the 0.2.2 release.
+
+Enterprise clients can use `bkn.workshop.listNetworkAnalyses(knId, { kind: ["graph"] })`
+and `getAnalysis`, `createAnalysis`, `updateAnalysis`, `copyAnalysis` and other
+analysis operations. Graph updates include the read revision and explicitly
+preserve hidden nodes and aggregates when required by the platform.
+
+Create a knowledge network with `mcpIgnoreLocalIndex: true` to select source
+reads for exact MCP instance queries. The CLI accepts
+`openbkn bkn create <name> --mcp-ignore-local-index true`.
 
 ## Develop
 

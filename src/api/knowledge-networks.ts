@@ -12,9 +12,14 @@ import { InputError } from "../utils/errors.js";
 import { parseBigIntJSON } from "../utils/json-bigint.js";
 import {
   type BranchOptions,
+  type DraftWriteOptions,
   type ImportWriteOptions,
+  type KnReadOptions,
   type StrictWriteOptions,
+  draftWriteQuery,
   idSegment,
+  ifMatchHeader,
+  versionReadQuery,
   writeQuery,
 } from "./bkn-backend.js";
 import { request } from "./http.js";
@@ -24,6 +29,8 @@ import {
   toWireBknContext,
   withManagedLifecycle,
 } from "./lifecycle.js";
+
+export { type KnReadOptions, versionReadQuery } from "./bkn-backend.js";
 
 const ONTOLOGY_BASE = "/api/bkn-backend/v1/knowledge-networks";
 const ONTOLOGY_QUERY_BASE = "/api/ontology-query/v1/knowledge-networks";
@@ -52,25 +59,6 @@ export function listKnowledgeNetworks(
       tag: opts.tag || undefined,
     },
   });
-}
-
-export interface KnReadOptions extends BranchOptions {
-  knVersion?: "running" | "draft" | number;
-  draftRevision?: number | bigint;
-}
-
-export function versionReadQuery(opts: KnReadOptions, legacyBranch?: string) {
-  if (opts.knVersion !== undefined && opts.branch) {
-    throw new InputError("knVersion and branch cannot be combined.");
-  }
-  if (opts.draftRevision !== undefined && opts.knVersion !== "draft") {
-    throw new InputError("draftRevision requires knVersion set to draft.");
-  }
-  return {
-    branch: opts.knVersion === undefined ? (opts.branch ?? legacyBranch) : undefined,
-    kn_version: opts.knVersion,
-    draft_revision: opts.draftRevision?.toString(),
-  };
 }
 
 export interface GetKnOptions extends KnReadOptions {
@@ -111,6 +99,12 @@ export interface CreateKnOptions extends CreateKnQueryOptions {
   comment?: string;
   icon?: string;
   color?: string;
+  /** Read exact MCP instance queries from their sources instead of the local index. */
+  mcpIgnoreLocalIndex?: boolean;
+  /** The network's SKILL.md body. */
+  skillContent?: string;
+  /** Version the network from the start: it has no running version until a publish (Professional). */
+  versioning?: boolean;
   /** @deprecated Not part of the create contract; ignored. */
   baseBranch?: string;
 }
@@ -157,6 +151,11 @@ export function createKnowledgeNetwork(
       ...(opts.comment !== undefined ? { comment: opts.comment } : {}),
       ...(opts.icon !== undefined ? { icon: opts.icon } : {}),
       ...(opts.color !== undefined ? { color: opts.color } : {}),
+      ...(opts.mcpIgnoreLocalIndex !== undefined
+        ? { mcp_ignore_local_index: opts.mcpIgnoreLocalIndex }
+        : {}),
+      ...(opts.skillContent !== undefined ? { skill_content: opts.skillContent } : {}),
+      ...(opts.versioning !== undefined ? { versioning: opts.versioning } : {}),
       branch,
     },
   });
@@ -195,13 +194,13 @@ export function updateKnowledgeNetwork(
  * over POST and rejects the request outright without the override header
  * (`NullParameter.OverrideMethod`).
  */
-const QUERY_OVER_POST = { "X-HTTP-Method-Override": "GET" } as const;
+export const QUERY_OVER_POST = { "X-HTTP-Method-Override": "GET" } as const;
 
 /**
  * Creates on the schema collection routes. The same POST also serves a search, so the
  * backend picks the body schema from the override header, which it requires.
  */
-const CREATE_OVER_POST = { "X-HTTP-Method-Override": "POST" } as const;
+export const CREATE_OVER_POST = { "X-HTTP-Method-Override": "POST" } as const;
 
 /** A comma-joined string or a list, as a list without blanks. */
 function csvList(value: string | Array<string | number> | undefined): string[] {
@@ -225,8 +224,7 @@ function searchAfterParam(value: string | Array<string | number> | undefined): s
 export type SystemProperty = "_instance_id" | "_instance_identity" | "_display";
 
 /** Query-string flags shared by the ontology-query instance reads. */
-export interface InstanceReadOptions {
-  branch?: string;
+export interface InstanceReadOptions extends KnReadOptions {
   /** Include the computation parameters of logic properties. */
   includeLogicParams?: boolean;
   /** Drop these system fields from each returned instance. */
@@ -235,9 +233,9 @@ export interface InstanceReadOptions {
   ignoreLocalIndex?: boolean;
 }
 
-function instanceReadQuery(opts: InstanceReadOptions & { includeTypeInfo?: boolean }) {
+export function instanceReadQuery(opts: InstanceReadOptions & { includeTypeInfo?: boolean }) {
   return {
-    branch: opts.branch || undefined,
+    ...versionReadQuery(opts),
     include_type_info: opts.includeTypeInfo ? "true" : undefined,
     include_logic_params: opts.includeLogicParams ? "true" : undefined,
     exclude_system_properties: opts.excludeSystemProperties?.length
@@ -272,8 +270,18 @@ export interface ActionLogListOptions {
   actionTypeId?: string;
   /** `pending` | `running` | `completed` | `failed` | `cancelled`. */
   status?: string;
-  /** `manual` | `scheduled`. */
+  /** `manual` | `scheduled` | `agent` | `event`. */
   triggerType?: string;
+  /** Executions that touched this object type; with `targetKey`, this one object. */
+  objectTypeId?: string;
+  /**
+   * The object's primary key value, or `{"line":2,"order":"PO-1"}` with sorted names when it
+   * has several; needs `objectTypeId`.
+   */
+  targetKey?: string;
+  governanceRequestId?: string;
+  conversationId?: string;
+  interactionId?: string;
   /** Case-insensitive literal substring of the execution id. */
   keyword?: string;
   /** Start-time range, epoch milliseconds. */
@@ -302,6 +310,11 @@ export function listActionLogs(
       action_type_id: opts.actionTypeId || undefined,
       status: opts.status || undefined,
       trigger_type: opts.triggerType || undefined,
+      object_type_id: opts.objectTypeId || undefined,
+      target_key: opts.targetKey || undefined,
+      governance_request_id: opts.governanceRequestId || undefined,
+      conversation_id: opts.conversationId || undefined,
+      interaction_id: opts.interactionId || undefined,
       keyword: opts.keyword || undefined,
       start_time_from: opts.startTimeFrom,
       start_time_to: opts.startTimeTo,
@@ -393,8 +406,7 @@ export function queryObjectTypeInstances(
   );
 }
 
-export interface ActionTypeQueryOptions {
-  branch?: string;
+export interface ActionTypeQueryOptions extends KnReadOptions {
   /** Include the action type definition in the response. */
   includeTypeInfo?: boolean;
   excludeSystemProperties?: SystemProperty[];
@@ -430,14 +442,14 @@ export function executeActionType(
   knId: string,
   atId: string,
   body: unknown,
-  opts: { branch?: string } = {},
+  opts: KnReadOptions = {},
 ): Promise<unknown> {
   return request(
     ctx,
     `${ONTOLOGY_QUERY_BASE}/${encodeURIComponent(knId)}/action-types/${encodeURIComponent(atId)}/execute`,
     {
       method: "POST",
-      query: { branch: opts.branch || undefined },
+      query: versionReadQuery(opts),
       body,
       responseParser: parseBigIntJSON,
     },
@@ -578,7 +590,7 @@ export type SchemaKind = "object-types" | "relation-types" | "action-types";
  * A create body is `{entries:[…]}`; a bare array is wrapped into that envelope,
  * anything else is sent as given.
  */
-function entriesBody(body: unknown): unknown {
+export function entriesBody(body: unknown): unknown {
   return Array.isArray(body) ? { entries: body } : body;
 }
 
@@ -617,8 +629,8 @@ export function createSchemaItem(
 export type UpdateSchemaItemOptions = StrictWriteOptions;
 
 /**
- * Update one schema item. The server applies the body as a full replace and
- * has no `base_version` optimistic lock, so read the item first.
+ * Update one schema item. The server applies the body as a full replace, so read the item
+ * first; `ifMatch` with its `revision` refuses the write when someone else changed it.
  */
 export function updateSchemaItem(
   ctx: RequestContext,
@@ -633,10 +645,8 @@ export function updateSchemaItem(
     `${ONTOLOGY_BASE}/${encodeURIComponent(knId)}/${kind}/${encodeURIComponent(id)}`,
     {
       method: "PUT",
-      query: {
-        branch: opts.branch || undefined,
-        strict_mode: opts.strictMode === undefined ? undefined : String(opts.strictMode),
-      },
+      query: writeQuery(opts),
+      headers: ifMatchHeader(opts),
       body,
     },
   );
@@ -644,37 +654,23 @@ export function updateSchemaItem(
 
 /** Draft operations leave the published network untouched and require a revision guard on edits. */
 export function knDraft(ctx: RequestContext, knId: string) {
-  const path = (id: string) => {
+  const branch = "draft";
+  const named = (id: string) => {
     if (!id.trim() || id === "." || id === "..")
       throw new InputError("A valid identifier is required.");
-    return encodeURIComponent(id);
-  };
-  const base = `${ONTOLOGY_BASE}/${path(knId)}`;
-  const query = { branch: "draft" };
-  const match = (revision: string | number | bigint) => {
-    if (String(revision).trim() === "") throw new InputError("A definition revision is required.");
-    return { "If-Match": String(revision) };
+    return id;
   };
   return {
-    create: (kind: SchemaKind, body: unknown) => createSchemaItem(ctx, knId, kind, body, query),
-    replace: (kind: SchemaKind, id: string, body: unknown, revision: string | number | bigint) =>
-      request(ctx, `${base}/${kind}/${path(id)}`, {
-        method: "PUT",
-        query,
-        body,
-        headers: match(revision),
-      }),
-    remove: (kind: SchemaKind, id: string, revision: string | number | bigint) =>
-      request(ctx, `${base}/${kind}/${path(id)}`, {
-        method: "DELETE",
-        query,
-        headers: match(revision),
-      }),
+    create: (kind: SchemaKind, body: unknown) =>
+      createSchemaItem(ctx, named(knId), kind, body, { branch }),
+    replace: (kind: SchemaKind, id: string, body: unknown, ifMatch: string | number | bigint) =>
+      updateSchemaItem(ctx, named(knId), kind, named(id), body, { branch, ifMatch }),
+    remove: (kind: SchemaKind, id: string, ifMatch: string | number | bigint) =>
+      deleteSchemaItem(ctx, named(knId), kind, [named(id)], { branch, ifMatch }),
   };
 }
 
-export interface DeleteSchemaItemOptions {
-  branch?: string;
+export interface DeleteSchemaItemOptions extends DraftWriteOptions {
   /** Object types only: delete even when a relation type still binds it. */
   forceDelete?: boolean;
 }
@@ -690,9 +686,10 @@ export function deleteSchemaItem(
   return request(ctx, `${ONTOLOGY_BASE}/${encodeURIComponent(knId)}/${kind}/${idSegment(id)}`, {
     method: "DELETE",
     query: {
-      branch: opts.branch || undefined,
+      ...draftWriteQuery(opts),
       force_delete: opts.forceDelete && kind === "object-types" ? "true" : undefined,
     },
+    headers: ifMatchHeader(opts),
   });
 }
 

@@ -79,6 +79,9 @@ describe("response_format defaults to json", () => {
     "get_logic_properties_values",
     "get_action_info",
     "search_capabilities",
+    "cancel_action_execution",
+    "query_events",
+    "get_event",
   ])("asks %s for JSON so its result parses", async (tool) => {
     const calls = mockDeploy(JSON.stringify({ entries: [{ n: 1 }] }));
     const value = await callTool(freshCtx(), "kn-1", tool, {});
@@ -124,6 +127,15 @@ describe("kn_id travels in the tool arguments", () => {
     expect(calls.map((c) => c.arguments.kn_id)).toEqual(["kn-1", "kn-1", "kn-1"]);
   });
 
+  it.each(["cancel_action_execution", "query_events", "get_event"])(
+    "fills kn_id for %s",
+    async (tool) => {
+      const calls = mockDeploy("{}");
+      await callTool(freshCtx(), "kn-1", tool, {});
+      expect(calls[0]?.arguments.kn_id).toBe("kn-1");
+    },
+  );
+
   it("keeps a kn_id the caller set", async () => {
     const calls = mockDeploy("{}");
     await callTool(freshCtx(), "kn-1", "get_object_types", { ids: ["a"], kn_id: "kn-other" });
@@ -152,6 +164,7 @@ describe("search_schema search_scope", () => {
       enableRerank: false,
       rerankModel: "bge",
       includeColumns: true,
+      fieldScope: "all",
     });
     expect(calls[0]?.arguments).toEqual({
       kn_id: "kn-1",
@@ -163,6 +176,7 @@ describe("search_schema search_scope", () => {
       enable_rerank: false,
       rerank_model: "bge",
       include_columns: true,
+      field_scope: "all",
     });
   });
 
@@ -198,6 +212,19 @@ describe("context CLI flags reach the contract", () => {
     buildProgram().parseAsync(["--base-url", ctx.baseUrl, "--token", ctx.token, ...argv], {
       from: "user",
     });
+
+  it("sends --field-scope as given, and leaves the server default otherwise", async () => {
+    const calls = mockDeploy("{}");
+    const ctx = freshCtx();
+    const write = vi.spyOn(process.stdout, "write").mockImplementation(() => true);
+    try {
+      await cli(ctx, "context", "search-schema", "kn-1", "q", "--field-scope", "all");
+      await cli(ctx, "context", "search-schema", "kn-1", "q");
+    } finally {
+      write.mockRestore();
+    }
+    expect(calls.map((c) => c.arguments.field_scope)).toEqual(["all", undefined]);
+  });
 
   it("sends schema_brief explicitly when a flag sets it, and leaves the default otherwise", async () => {
     const configDir = mkdtempSync(join(tmpdir(), "bkn-schema-brief-"));
