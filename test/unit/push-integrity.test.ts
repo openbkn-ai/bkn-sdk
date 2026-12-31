@@ -513,6 +513,36 @@ describe("bkn push integrity verification", () => {
     expect(out).toEqual({ id: "kn1" });
   });
 
+  it("says when the platform does not know --new-datasets", async () => {
+    const context = verifiedContext<RequestContext>({ baseUrl: BASE, token: "t", insecure: false });
+    const unknown = expect.stringContaining("this platform cannot create Datasets on push");
+    const push = async (answer: object, newDatasets?: boolean) => {
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async () => Response.json(answer)),
+      );
+      return kn(context).push(packageDir(), { newDatasets });
+    };
+
+    expect(await push({ kn_id: "kn1" }, true)).toEqual({
+      kn_id: "kn1",
+      integrity_warnings: [unknown],
+    });
+    expect(await push({ kn_id: "kn1", datasets: [] }, true)).toEqual({
+      kn_id: "kn1",
+      datasets: [],
+    });
+    expect(await push({ kn_id: "kn1" })).toEqual({ kn_id: "kn1" });
+  });
+
+  it("refuses --catalog-id without --new-datasets before any request", async () => {
+    const fetch = server();
+    await expect(cli(packageDir(), ["--catalog-id", "cat1"])).rejects.toThrow(
+      "--catalog-id needs --new-datasets",
+    );
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
   it("still reports detach-unrelated losses under the detach policy", () => {
     const changed = {
       entries: [

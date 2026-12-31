@@ -83,7 +83,7 @@ const COMMANDS: Record<string, string | string[]> = {
   "GET /api/bkn-backend/v1/resources":
     "resources --keyword k --sort name --direction asc --offset 1 --limit 5",
   "GET /api/bkn-backend/v1/bkns/{}": `pull kn ${join(dir, "pulled")} --branch b --bkn-spec 3.0`,
-  "POST /api/bkn-backend/v1/bkns": `push ${dir} --branch b --binding-policy detach ${MODES}`,
+  "POST /api/bkn-backend/v1/bkns": `push ${dir} --branch b --binding-policy detach --new-datasets --catalog-id c ${MODES}`,
   "GET /api/bkn-backend/v1/bkns/{}/check": "check kn --branch b",
   "POST /api/bkn-backend/v1/bkns/diff": "diff kn --base-version running --target-version draft",
   "POST /api/bkn-backend/v1/bkns/diff/object-data-stats": "diff-data kn other --object-type-id ot",

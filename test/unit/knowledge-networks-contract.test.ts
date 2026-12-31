@@ -549,6 +549,17 @@ describe("bkn push", () => {
     expect(url.searchParams.get("binding_policy")).toBe("detach");
   });
 
+  it("asks for Datasets, in the catalog given if any", async () => {
+    const f = mockFetch();
+    await uploadBkn(ctx, Buffer.from("tar"), { newDatasets: true });
+    expect(Object.fromEntries(lastCall(f).url.searchParams)).toEqual({
+      branch: "main",
+      new_datasets: "true",
+    });
+    await uploadBkn(ctx, Buffer.from("tar"), { newDatasets: true, catalogId: "cat1" });
+    expect(lastCall(f).url.searchParams.get("catalog_id")).toBe("cat1");
+  });
+
   it("sends only branch by default", async () => {
     const f = mockFetch();
     await uploadBkn(ctx, Buffer.from("tar"));

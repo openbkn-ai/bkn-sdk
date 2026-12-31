@@ -476,8 +476,10 @@
       "parameters": [
         "query:binding_policy",
         "query:branch",
+        "query:catalog_id",
         "query:confirm_clear_declarations",
         "query:import_mode",
+        "query:new_datasets",
         "query:strict_mode",
         "query:validate_dependency"
       ]
