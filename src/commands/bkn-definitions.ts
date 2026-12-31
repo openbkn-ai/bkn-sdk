@@ -4,6 +4,7 @@
 /** `openbkn bkn <definition> …` — what a network is made of, one command group per kind. */
 import type { Command } from "commander";
 import type { DeletedDataset, ObjectTypeDeletionImpact } from "../api/kn-modelling.js";
+import { isDryRun } from "../utils/dry-run.js";
 import { InputError } from "../utils/errors.js";
 import {
   type Flag,
@@ -168,7 +169,10 @@ export function addDefinitionCommands(bkn: Command): void {
           : []),
       ],
       async (kn, o, knId, id) => {
-        if (o.deleteDataset && !o.yes) {
+        if (o.deleteDataset && (csv(id)?.length ?? 0) > 1) {
+          throw new InputError("--delete-dataset takes one object type at a time.");
+        }
+        if (o.deleteDataset && !o.yes && !isDryRun()) {
           await refuseUnconfirmed(kn.objectTypeData(knId, id).deletionImpact({ branch: o.branch }));
         }
         const answer = await kn[`${sdk}Delete`](knId, id, {

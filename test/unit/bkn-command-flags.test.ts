@@ -50,6 +50,12 @@ vi.mock("../../src/commands/_shared.js", async (importOriginal) => {
   return { ...actual, clientFrom: vi.fn(() => ({ kn })) };
 });
 
+const dryRun = vi.hoisted(() => ({ on: false }));
+vi.mock("../../src/utils/dry-run.js", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../src/utils/dry-run.js")>()),
+  isDryRun: () => dryRun.on,
+}));
+
 import { bknCommand, warnUnboundCapabilities } from "../../src/commands/bkn.js";
 
 function run(...argv: string[]): Promise<Command> {
@@ -281,6 +287,27 @@ describe("openbkn bkn flags", () => {
       });
       await expect(run(...command)).rejects.toThrow(/Drop --delete-dataset/);
       expect(kn.objectTypeDelete).not.toHaveBeenCalled();
+    });
+
+    it("takes one object type at a time", async () => {
+      for (const yes of [[], ["--yes"]]) {
+        await expect(
+          run("object-type", "delete", "kn-1", "ot-1,ot-2", "--delete-dataset", ...yes),
+        ).rejects.toThrow(/one object type/);
+      }
+      expect(kn.objectTypeData).not.toHaveBeenCalled();
+      expect(kn.objectTypeDelete).not.toHaveBeenCalled();
+    });
+
+    it("previews the deletion itself under --dry-run", async () => {
+      dryRun.on = true;
+      kn.objectTypeDelete.mockRejectedValueOnce(new Error("previewed"));
+      try {
+        await expect(run(...command)).rejects.toThrow("previewed");
+      } finally {
+        dryRun.on = false;
+      }
+      expect(kn.objectTypeData).not.toHaveBeenCalled();
     });
 
     it("deletes with --yes, and fails when the Dataset is kept", async () => {
