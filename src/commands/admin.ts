@@ -9,6 +9,11 @@
 import { readFileSync } from "node:fs";
 import { Command, Option } from "commander";
 import { rawCall } from "../api/call.js";
+import type {
+  PreviewDataPermissionInput,
+  PublishDataPermissionInput,
+  SaveDataPermissionDraftInput,
+} from "../api/data-permissions.js";
 import {
   AUDIT_FAILED_OUTCOMES,
   AUDIT_LOG_CATEGORIES,
@@ -518,6 +523,73 @@ Read a snapshot first and carry its revision into apply/delete. Omit
     printJson(await clientFrom(cmd).admin.rowFilterExplain(targetFrom(opts)), outputOptions(cmd));
   });
   groupChildren(rowFilter, { READ: ["get", "explain"], WRITE: ["apply", "delete"] });
+  const dataPermission = admin
+    .command("data-permission")
+    .description("Automatic row and column permission templates (Enterprise)");
+  dataPermission
+    .command("draft")
+    .description("Read the configuration draft and revisions")
+    .action(async (_opts, cmd: Command) => {
+      printJson(await clientFrom(cmd).admin.dataPermissionGetDraft(), outputOptions(cmd));
+    });
+  dataPermission
+    .command("published")
+    .description("Read the active configuration")
+    .action(async (_opts, cmd: Command) => {
+      printJson(await clientFrom(cmd).admin.dataPermissionGetPublished(), outputOptions(cmd));
+    });
+  dataPermission
+    .command("model")
+    .description("Read published object mapping capabilities")
+    .requiredOption("--object-type <kn/object>", "canonical object type reference")
+    .action(async (opts, cmd: Command) => {
+      printJson(
+        await clientFrom(cmd).admin.dataPermissionGetModel(opts.objectType),
+        outputOptions(cmd),
+      );
+    });
+  const permissionBody = (command: Command) =>
+    command
+      .option("--body <json>", "JSON request")
+      .option("--body-file <path>", "JSON request file");
+  permissionBody(
+    dataPermission
+      .command("save-draft")
+      .description("Save a configuration with its expected draft revision"),
+  ).action(async (opts, cmd: Command) => {
+    printJson(
+      await clientFrom(cmd).admin.dataPermissionSaveDraft(
+        readBody(opts) as SaveDataPermissionDraftInput,
+      ),
+      outputOptions(cmd),
+    );
+  });
+  permissionBody(
+    dataPermission.command("preview").description("Evaluate a draft for a user and object type"),
+  ).action(async (opts, cmd: Command) => {
+    printJson(
+      await clientFrom(cmd).admin.dataPermissionPreview(
+        readBody(opts) as PreviewDataPermissionInput,
+      ),
+      outputOptions(cmd),
+    );
+  });
+  permissionBody(
+    dataPermission
+      .command("publish")
+      .description("Publish a validated draft with expected revisions"),
+  ).action(async (opts, cmd: Command) => {
+    printJson(
+      await clientFrom(cmd).admin.dataPermissionPublish(
+        readBody(opts) as PublishDataPermissionInput,
+      ),
+      outputOptions(cmd),
+    );
+  });
+  groupChildren(dataPermission, {
+    READ: ["draft", "published", "model", "preview"],
+    WRITE: ["save-draft", "publish"],
+  });
 
   // Models management reuses the (validated) mf-model-manager client. Granular
   // flags assemble the request body; `--body`/`--body-file` override wins.
@@ -827,6 +899,7 @@ Read a snapshot first and carry its revision into apply/delete. Omit
       "user",
       "role",
       "row-filter",
+      "data-permission",
       "llm",
       "small-model",
       "license",

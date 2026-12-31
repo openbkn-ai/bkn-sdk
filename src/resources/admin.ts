@@ -12,6 +12,19 @@ import type {
   UpdateOrgInput,
   UpdateUserInput,
 } from "../api/admin.js";
+import {
+  getDataPermissionDraft,
+  getDataPermissionModel,
+  getPublishedDataPermissions,
+  previewDataPermission,
+  publishDataPermission,
+  saveDataPermissionDraft,
+} from "../api/data-permissions.js";
+import type {
+  PreviewDataPermissionInput,
+  PublishDataPermissionInput,
+  SaveDataPermissionDraftInput,
+} from "../api/data-permissions.js";
 import { getAuditLog, listAuditLogs } from "../api/observability-logs.js";
 import {
   USER_PAGE_MAX,
@@ -202,6 +215,13 @@ export function admin(ctx: RequestContext) {
       operations: string[],
     ) => setRolePermissionSafe(ctx, roleId, grant, { resourceType, resourceId, operations }),
 
+    dataPermissionGetDraft: () => getDataPermissionDraft(ctx),
+    dataPermissionGetPublished: () => getPublishedDataPermissions(ctx),
+    dataPermissionGetModel: (objectTypeRef: string) => getDataPermissionModel(ctx, objectTypeRef),
+    dataPermissionSaveDraft: (input: SaveDataPermissionDraftInput) =>
+      saveDataPermissionDraft(ctx, input),
+    dataPermissionPublish: (input: PublishDataPermissionInput) => publishDataPermission(ctx, input),
+    dataPermissionPreview: (input: PreviewDataPermissionInput) => previewDataPermission(ctx, input),
     // ── Enterprise fixed-condition row filtering ──
     rowFilterGet: (target: RowFilterTarget) => getRowFilterPolicySafe(ctx, target),
     rowFilterApply: (input: ApplyRowFilterPolicyInput) => applyRowFilterPolicySafe(ctx, input),
