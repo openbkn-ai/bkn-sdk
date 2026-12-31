@@ -157,6 +157,13 @@ const startsAs = (entry: string | undefined, { command, args, env = {} }: LocalS
   );
 };
 
+/**
+ * One argument for a Windows command line. A program there reads backslashes as they are, except
+ * before a quote, where each has to be doubled.
+ */
+export const windowsArgument = (arg: string) =>
+  `"${arg.replace(/(\\*)"/g, '$1$1\\"').replace(/(\\+)$/, "$1$1")}"`;
+
 function claudeCode(home: string): AgentClient | undefined {
   const own = process.env.CLAUDE_CONFIG_DIR;
   const folder = own ?? join(home, ".claude");
@@ -166,7 +173,7 @@ function claudeCode(home: string): AgentClient | undefined {
   const claude = (...args: string[]) => {
     const program = onPath("claude");
     if (!program) throw new Error("the command `claude` is not on the PATH");
-    const quoted = WINDOWS ? args.map((arg) => `"${arg.replace(/"/g, '\\"')}"`) : args;
+    const quoted = WINDOWS ? args.map(windowsArgument) : args;
     const run = spawnSync(WINDOWS ? `"${program}"` : program, quoted, {
       encoding: "utf8",
       shell: WINDOWS,
@@ -313,8 +320,10 @@ export function addSkill(text: string, clients: AgentClient[], home = homedir())
   writeFileSync(join(files, "SKILL.md"), text);
   const paths = clients.map((client) => join(client.skills, ENTRY_NAME));
   for (const path of paths) {
-    rmSync(path, { recursive: true, force: true });
     mkdirSync(dirname(path), { recursive: true });
+    // A client whose folder is a link to the shared one has the skill already.
+    if (realpathSync(dirname(path)) === realpathSync(dirname(files))) continue;
+    rmSync(path, { recursive: true, force: true });
     try {
       // Links need more rights on Windows: the files are copied there.
       if (WINDOWS) throw new Error("copy");

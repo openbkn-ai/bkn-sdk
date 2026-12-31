@@ -28,6 +28,7 @@ import {
   removeSkill,
   selfCommand,
   tryServer,
+  windowsArgument,
 } from "../../src/utils/agent-clients.js";
 
 const SKILL = `---\nname: ${ENTRY_NAME}\ndescription: "mine"\n---\n`;
@@ -132,6 +133,24 @@ describe("Codex", () => {
   });
 });
 
+describe("an argument on a Windows command line", () => {
+  /** Reads one quoted argument as a program on Windows does: 2n+1 backslashes and a quote are n and a quote. */
+  const asRead = (text: string) =>
+    text
+      .slice(1, -1)
+      .replace(
+        /(\\+)"/g,
+        (_all, slashes: string) => `${slashes.slice(0, (slashes.length - 1) / 2)}"`,
+      );
+
+  it("keeps quotes and the backslashes before them", () => {
+    const entry = JSON.stringify({ command: "C:\\Program Files\\node.exe", args: ["C:\\apps\\"] });
+    expect(asRead(windowsArgument(entry))).toBe(entry);
+    expect(windowsArgument('a\\"b')).toBe('"a\\\\\\"b"');
+    expect(windowsArgument("C:\\apps\\")).toBe('"C:\\apps\\\\"');
+  });
+});
+
 describe.skipIf(process.platform === "win32")("Claude Code", () => {
   /** Stands in for the command `claude`: notes how it was called, keeps the file as Claude Code would. */
   const CLAUDE = `#!${process.execPath}
@@ -196,6 +215,23 @@ describe("the skill", () => {
     expect(removeSkill(agentClients(home), home)).toEqual([]);
     expect(existsSync(at(".claude/skills/other/SKILL.md"))).toBe(true);
   });
+
+  it.skipIf(process.platform === "win32")(
+    "is there already for a client that shares the folder",
+    () => {
+      mkdirSync(at(".agents/skills"), { recursive: true });
+      symlinkSync(at(".agents/skills"), at(".claude/skills"));
+      for (const text of [SKILL, `${SKILL}new`]) {
+        for (const path of addSkill(text, agentClients(home), home))
+          expect(readFileSync(join(path, "SKILL.md"), "utf8")).toBe(text);
+      }
+      expect(lstatSync(at(".agents/skills", ENTRY_NAME)).isDirectory()).toBe(true);
+      removeSkill(agentClients(home), home);
+      for (const folder of [".agents", ".claude", ".workbuddy"])
+        expect(existsSync(at(folder, "skills", ENTRY_NAME))).toBe(false);
+      expect(lstatSync(at(".claude/skills")).isSymbolicLink()).toBe(true);
+    },
+  );
 
   it.skipIf(process.platform === "win32")("takes out a link whose files are gone", () => {
     addSkill(SKILL, agentClients(home), home);
