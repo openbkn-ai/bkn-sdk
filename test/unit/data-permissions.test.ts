@@ -21,8 +21,6 @@ describe("automatic data permission administration", () => {
         {
           object_type_ref: "sales/customer",
           model_version: "sha256:model",
-          row_managed: true,
-          column_managed: false,
           namespace: { source: "local" as const },
           dimensions: {
             department: {
@@ -31,11 +29,29 @@ describe("automatic data permission administration", () => {
               type: "string" as const,
             },
           },
-          property_categories: {},
         },
       ],
-      templates: [],
-      bindings: [],
+      templates: [
+        {
+          id: "department-rule",
+          name: "Department rule",
+          local_only: true,
+          base_operations: ["delete" as const],
+          base_effect: "deny" as const,
+          rows: {
+            namespace: { source: "local" as const },
+            groups: [[{ dimension: "department", scope: "direct_departments" as const }]],
+          },
+        },
+      ],
+      bindings: [
+        {
+          id: "department-binding",
+          template_id: "department-rule",
+          object_type_refs: ["sales/customer"],
+          subject: { type: "department" as const, id: "sales", descendants: true },
+        },
+      ],
     };
     const fetchMock = vi.fn(
       async () =>

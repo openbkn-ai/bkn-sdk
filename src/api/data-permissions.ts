@@ -36,9 +36,11 @@ export type ValidateDataPermissionRelationInput = {
 export interface DataPermissionObjectMapping {
   object_type_ref: string;
   model_version: string;
-  row_managed: boolean;
-  column_managed: boolean;
+  /** Derived from active bindings by the server. */
+  readonly row_managed?: boolean;
+  readonly column_managed?: boolean;
   namespace: DataPermissionNamespace;
+  row_sources?: DataPermissionNamespace[];
   mixed_source?: boolean;
   namespace_filters?: Array<{
     property: string;
@@ -61,7 +63,6 @@ export interface DataPermissionObjectMapping {
       type: "string" | "integer";
     }
   >;
-  property_categories: Record<string, string>;
 }
 
 export type DataPermissionBaseOperation = "view_detail" | "query_data" | "modify" | "delete";
@@ -69,9 +70,12 @@ export type DataPermissionBaseOperation = "view_detail" | "query_data" | "modify
 export interface DataPermissionTemplate {
   id: string;
   name: string;
+  local_only?: boolean;
   stopped?: boolean;
   base_operations?: DataPermissionBaseOperation[];
+  base_effect?: "allow" | "deny";
   rows?: {
+    namespace?: DataPermissionBinding["namespace"];
     all_data?: boolean;
     groups?: Array<
       Array<{
@@ -85,8 +89,7 @@ export interface DataPermissionTemplate {
     >;
   };
   columns?: {
-    categories?: Record<string, DataPermissionLevel>;
-    properties?: Record<string, DataPermissionLevel>;
+    properties: Record<string, DataPermissionLevel>;
   };
 }
 
@@ -179,6 +182,8 @@ export interface DataPermissionPreview {
       template_name: string;
       binding_id: string;
       base_rule?: boolean;
+      base_effect?: "allow" | "deny";
+      namespace?: DataPermissionBinding["namespace"];
       row_rule: boolean;
       column_rule: boolean;
       department_ids?: string[];
