@@ -12,6 +12,23 @@ import type {
   UpdateOrgInput,
   UpdateUserInput,
 } from "../api/admin.js";
+import {
+  getDataPermissionDirectory,
+  getDataPermissionDraft,
+  getDataPermissionModel,
+  getPublishedDataPermissions,
+  previewDataPermission,
+  publishDataPermission,
+  saveDataPermissionDraft,
+  validateDataPermissionDraft,
+  validateDataPermissionRelation,
+} from "../api/data-permissions.js";
+import type {
+  PreviewDataPermissionInput,
+  PublishDataPermissionInput,
+  SaveDataPermissionDraftInput,
+  ValidateDataPermissionRelationInput,
+} from "../api/data-permissions.js";
 import { getAuditLog, listAuditLogs } from "../api/observability-logs.js";
 import {
   USER_PAGE_MAX,
@@ -202,6 +219,19 @@ export function admin(ctx: RequestContext) {
       operations: string[],
     ) => setRolePermissionSafe(ctx, roleId, grant, { resourceType, resourceId, operations }),
 
+    dataPermissionValidateRelation: (input: ValidateDataPermissionRelationInput) =>
+      validateDataPermissionRelation(ctx, input),
+    dataPermissionValidateDraft: (input: SaveDataPermissionDraftInput) =>
+      validateDataPermissionDraft(ctx, input),
+    dataPermissionGetDirectory: (query?: Parameters<typeof getDataPermissionDirectory>[1]) =>
+      getDataPermissionDirectory(ctx, query),
+    dataPermissionGetDraft: () => getDataPermissionDraft(ctx),
+    dataPermissionGetPublished: () => getPublishedDataPermissions(ctx),
+    dataPermissionGetModel: (objectTypeRef: string) => getDataPermissionModel(ctx, objectTypeRef),
+    dataPermissionSaveDraft: (input: SaveDataPermissionDraftInput) =>
+      saveDataPermissionDraft(ctx, input),
+    dataPermissionPublish: (input: PublishDataPermissionInput) => publishDataPermission(ctx, input),
+    dataPermissionPreview: (input: PreviewDataPermissionInput) => previewDataPermission(ctx, input),
     // ── Enterprise fixed-condition row filtering ──
     rowFilterGet: (target: RowFilterTarget) => getRowFilterPolicySafe(ctx, target),
     rowFilterApply: (input: ApplyRowFilterPolicyInput) => applyRowFilterPolicySafe(ctx, input),
