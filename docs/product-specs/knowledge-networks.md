@@ -91,6 +91,14 @@ SDK callers can use `client.kn.migrate(definition, options)`.
   answer without `datasets` adds a warning to stderr and `integrity_warnings`.
   Without the option, an object type the package gives no `Data Source` keeps its
   binding, except with `--binding-policy detach` or `--import-mode replace`.
+- `bkn object-type deletion-impact` (SDK `kn.objectTypeData(knId, otId).deletionImpact()`)
+  reads what a deletion affects: relation types, action types and the bound Dataset with its
+  rows. `bkn data-usages <resource-id>` (`kn.dataResourceUsages`) lists the object and relation
+  types that use a data resource. A deletion keeps the Dataset. `object-type delete
+  --delete-dataset` (`deleteDataset`) deletes it too; without `--yes` the CLI prints the impact
+  on stderr, deletes nothing and exits 2, because rows cannot be restored. The object type goes
+  first, so an answer without `dataset.deleted` (the Dataset is kept, or the platform does not
+  know the parameter) adds a warning and exits 1.
 - The CLI `bkn push` reads the target branch's visible object-type list before and
   after import. It warns on stderr, naming an object type and property, when a
   `data_source` binding disappears/changes or `condition_operations` are lost.

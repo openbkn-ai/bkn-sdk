@@ -50,6 +50,14 @@ export function addNetworkCommands(bkn: Command): void {
   leaf(
     bkn,
     "READ",
+    "data-usages <resource-id>",
+    "List the object and relation types that use a data resource; read it before deleting the resource",
+    [],
+    (kn, _o, resourceId) => kn.dataResourceUsages(resourceId),
+  );
+  leaf(
+    bkn,
+    "READ",
     "subgraph-objects <kn-id>",
     "Find the relations between the instances named in the body",
     [

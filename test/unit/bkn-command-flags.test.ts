@@ -14,6 +14,7 @@ const kn = vi.hoisted(() => {
     subgraph: ok(),
     objectTypeQuery: ok(),
     objectTypeDelete: ok(),
+    objectTypeData: vi.fn(),
     relationTypeDelete: ok(),
     objectTypeUpdate: ok(),
     objectTypes: ok(),
@@ -224,6 +225,86 @@ describe("openbkn bkn flags", () => {
       forceDelete: true,
     });
     await expect(run("relation-type", "delete", "kn-1", "rt-1", "--force")).rejects.toThrow();
+  });
+
+  describe("object-type delete --delete-dataset", () => {
+    const usages = { entries: [], has_hidden: false };
+    const dataset = { id: "d-1", name: "Visits", row_count: 12, deletable: true, usages };
+    const impact = (change: object = {}) => {
+      const deletionImpact = vi.fn(async () => ({
+        relation_types: [{ id: "rt-1", name: "visit of", blocks_deletion: true }],
+        action_types: [],
+        dataset: { ...dataset, ...change },
+      }));
+      kn.objectTypeData.mockReturnValue({ deletionImpact });
+      return deletionImpact;
+    };
+    const command = ["object-type", "delete", "kn-1", "ot-1", "--delete-dataset"];
+    let said = "";
+    beforeEach(() => {
+      said = "";
+      vi.spyOn(process.stderr, "write").mockImplementation((chunk) => {
+        said += String(chunk);
+        return true;
+      });
+    });
+    afterEach(() => {
+      process.exitCode = undefined;
+    });
+
+    it("shows what would be lost and deletes nothing without --yes", async () => {
+      const deletionImpact = impact();
+      await expect(run(...command, "--branch", "draft")).rejects.toThrow(/add --yes/);
+      expect(deletionImpact).toHaveBeenCalledWith({ branch: "draft" });
+      expect(said).toContain('Dataset "Visits" (d-1), 12 rows');
+      expect(said).toContain('"visit of" (rt-1), which blocks it');
+      expect(kn.objectTypeDelete).not.toHaveBeenCalled();
+    });
+
+    it("does not call an uncounted Dataset empty, and names who else uses it", async () => {
+      const entry = { kind: "object_type", kn_name: "Sales", branch: "v3", name: "Visit" };
+      impact({
+        row_count: undefined,
+        deletable: false,
+        kept_reason: "in_use",
+        usages: { entries: [entry], has_hidden: true },
+      });
+      await expect(run(...command)).rejects.toThrow(/cannot be deleted together \(in_use\)/);
+      expect(said).toContain("rows not counted");
+      expect(said).toContain('used by object_type "Visit" in "Sales" (v3)');
+      expect(said).toContain("used by others that you may not see");
+    });
+
+    it("refuses when there is no Dataset to delete", async () => {
+      kn.objectTypeData.mockReturnValue({
+        deletionImpact: async () => ({ relation_types: [], action_types: [] }),
+      });
+      await expect(run(...command)).rejects.toThrow(/Drop --delete-dataset/);
+      expect(kn.objectTypeDelete).not.toHaveBeenCalled();
+    });
+
+    it("deletes with --yes, and fails when the Dataset is kept", async () => {
+      const answers = [
+        [{ dataset: { id: "d-1", name: "Visits", deleted: true } }, undefined, ""],
+        [{ dataset: { id: "d-1", deleted: false, kept_reason: "failed" } }, 1, "d-1, failed"],
+        // A platform older than the parameter ignores it and answers 204.
+        [undefined, 1, "does not support it yet"],
+      ] as const;
+      for (const [answer, exitCode, warning] of answers) {
+        kn.objectTypeDelete.mockResolvedValueOnce(answer as never);
+        said = "";
+        process.exitCode = undefined;
+        await run(...command, "--yes");
+        expect(kn.objectTypeDelete).toHaveBeenLastCalledWith(
+          "kn-1",
+          "ot-1",
+          expect.objectContaining({ deleteDataset: true }),
+        );
+        expect(process.exitCode).toBe(exitCode);
+        expect(said).toContain(warning);
+      }
+      expect(kn.objectTypeData).not.toHaveBeenCalled();
+    });
   });
 
   it("update sends strict_mode only when turned off", async () => {

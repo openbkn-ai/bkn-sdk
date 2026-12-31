@@ -476,10 +476,15 @@ describe("knowledge network and schema items", () => {
 
     await deleteSchemaItem(ctx, "kn-1", "object-types", "ot-1", { forceDelete: true });
     expect(lastCall(f).url.searchParams.get("force_delete")).toBe("true");
+    expect(lastCall(f).url.searchParams.has("delete_dataset")).toBe(false);
+    await deleteSchemaItem(ctx, "kn-1", "object-types", "ot-1", { deleteDataset: true });
+    expect(lastCall(f).url.searchParams.get("delete_dataset")).toBe("true");
 
-    // force_delete is an object-type parameter only.
-    await deleteSchemaItem(ctx, "kn-1", "relation-types", "rt-1", { forceDelete: true });
+    // Both are object-type parameters only.
+    const both = { forceDelete: true, deleteDataset: true };
+    await deleteSchemaItem(ctx, "kn-1", "relation-types", "rt-1", both);
     expect(lastCall(f).url.searchParams.has("force_delete")).toBe(false);
+    expect(lastCall(f).url.searchParams.has("delete_dataset")).toBe(false);
   });
 
   it("preserves dynamic integers in action lists and all schema item reads", async () => {

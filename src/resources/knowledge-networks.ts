@@ -49,6 +49,7 @@ import {
   type OverviewGraphOptions,
   actionTypeDigest,
   checkNetwork,
+  dataResourceUsages,
   diffNetworks,
   diffObjectData,
   knObjectTypeData,
@@ -224,6 +225,8 @@ export function kn(ctx: RequestContext) {
     riskTypes: (knId: string) => knRiskTypes(ctx, knId),
     objectTypeData: (knId: string, objectTypeId: string) =>
       knObjectTypeData(ctx, knId, objectTypeId),
+    /** The object types and relation types that use a data resource, to read before deleting it. */
+    dataResourceUsages: (resourceId: string) => dataResourceUsages(ctx, resourceId),
     proxyAccounts: () => knProxyAccounts(ctx),
     drafting: (knId: string) => knDrafting(ctx, knId),
     /** Search object, relation, action or risk types by condition. */

@@ -3,6 +3,7 @@
 
 /** `openbkn bkn <definition> …` — what a network is made of, one command group per kind. */
 import type { Command } from "commander";
+import type { DeletedDataset, ObjectTypeDeletionImpact } from "../api/kn-modelling.js";
 import { InputError } from "../utils/errors.js";
 import {
   type Flag,
@@ -157,10 +158,27 @@ export function addDefinitionCommands(bkn: Command): void {
         yes,
         ...deleteFlags,
         ...(name === "object-type"
-          ? [flag("--force", "delete even when a relation type still binds it (force_delete)")]
+          ? [
+              flag("--force", "delete even when a relation or action type binds it (force_delete)"),
+              flag(
+                "--delete-dataset",
+                "also delete its Dataset with all rows; without --yes only shows them",
+              ),
+            ]
           : []),
       ],
-      (kn, o, knId, id) => kn[`${sdk}Delete`](knId, id, { ...writeModes(o), forceDelete: o.force }),
+      async (kn, o, knId, id) => {
+        if (o.deleteDataset && !o.yes) {
+          await refuseUnconfirmed(kn.objectTypeData(knId, id).deletionImpact({ branch: o.branch }));
+        }
+        const answer = await kn[`${sdk}Delete`](knId, id, {
+          ...writeModes(o),
+          forceDelete: o.force,
+          deleteDataset: o.deleteDataset,
+        });
+        if (o.deleteDataset) warnKeptDataset(answer);
+        return answer;
+      },
     );
     if (name === "object-type") addObjectTypeCommands(group);
     if (name === "action-type") addActionTypeCommands(group);
@@ -169,6 +187,43 @@ export function addDefinitionCommands(bkn: Command): void {
   addConceptGroups(bkn);
   addActionSchedules(bkn);
   addProxyAccounts(bkn);
+}
+
+/** Say what would be lost and stop: the rows of a Dataset cannot be restored. */
+async function refuseUnconfirmed(impact: Promise<ObjectTypeDeletionImpact>): Promise<never> {
+  const { dataset, relation_types, action_types } = await impact;
+  if (!dataset) {
+    throw new InputError(
+      "Nothing was deleted: no Dataset is bound to this object type, or none you may see. Drop --delete-dataset.",
+    );
+  }
+  const rows = dataset.row_count === undefined ? "rows not counted" : `${dataset.row_count} rows`;
+  const say = (line: string) => process.stderr.write(`delete: ${line}\n`);
+  say(`Dataset "${dataset.name}" (${dataset.id}), ${rows}`);
+  for (const use of dataset.usages.entries) {
+    say(`used by ${use.kind} "${use.name}" in "${use.kn_name}" (${use.branch})`);
+  }
+  if (dataset.usages.has_hidden) say("used by others that you may not see");
+  for (const user of [...relation_types, ...action_types]) {
+    say(`named by "${user.name}" (${user.id})${user.blocks_deletion ? ", which blocks it" : ""}`);
+  }
+  throw new InputError(
+    dataset.deletable
+      ? "Nothing was deleted. The rows cannot be restored: add --yes once the user agrees, or drop --delete-dataset to keep them."
+      : `Nothing was deleted. This Dataset cannot be deleted together (${dataset.kept_reason}): drop --delete-dataset to keep it.`,
+  );
+}
+
+/** The object type is gone either way, so an answer that reads as done must not hide the rest. */
+function warnKeptDataset(answer: unknown): void {
+  const dataset = (answer as { dataset?: DeletedDataset } | undefined)?.dataset;
+  if (dataset?.deleted) return;
+  process.exitCode = 1;
+  process.stderr.write(
+    `warning: the object type is deleted, its Dataset is not: ${
+      dataset ? `${dataset.id}, ${dataset.kept_reason}` : "this platform does not support it yet"
+    }.\n`,
+  );
 }
 
 function addObjectTypeCommands(group: Command): void {
@@ -224,6 +279,14 @@ Restart from the first page if pagination began with the old implicit mode.
     "Read the fields of the bound resource, to map properties to",
     readFlags,
     (kn, o, knId, otId) => kn.objectTypeData(knId, otId).mappingSchema(o),
+  );
+  leaf(
+    group,
+    "READ",
+    "deletion-impact <kn-id> <ot-id>",
+    "Show what a deletion affects: relation and action types, the Dataset and its rows",
+    [branch, choice("--kn-version", ["draft"], "judge the draft by name")],
+    (kn, o, knId, otId) => kn.objectTypeData(knId, otId).deletionImpact(o),
   );
   leaf(
     group,

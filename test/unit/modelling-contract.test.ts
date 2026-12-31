@@ -67,7 +67,7 @@ const definitions = (kind: string, listFilters: string, searches = true) => ({
     kind === "value-type" || kind === "risk-type" ? "" : "--no-strict-mode"
   }`,
   [`DELETE ${KN}/${kind}s/{}`]: `${kind} delete kn x --branch draft --if-match 3 --expected-draft-revision 7 ${
-    kind === "object-type" ? "--force" : ""
+    kind === "object-type" ? "--force --delete-dataset --yes" : ""
   }`,
 });
 
@@ -117,6 +117,11 @@ const COMMANDS: Record<string, string | string[]> = {
       `${kind} validate kn --branch b ${ENTRIES} ${MODES}`,
     ]),
   ),
+  [`GET ${KN}/object-types/{}/deletion-impact`]: [
+    "object-type deletion-impact kn ot --branch b",
+    "object-type deletion-impact kn ot --kn-version draft",
+  ],
+  "GET /api/bkn-backend/v1/data-resources/{}/usages": "data-usages r",
   [`GET ${KN}/object-types/{}/mapping-schema`]: "object-type mapping-schema kn ot --branch b",
   [`GET ${KN}/object-types/{}/sample-data`]:
     "object-type sample kn ot --branch b --limit 5 --offset 1 --need-total --search-after [1]",
